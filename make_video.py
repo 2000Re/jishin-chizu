@@ -171,6 +171,10 @@ def build(ep, out, with_voice=True):
         label = f"{int(y)}年{int(m)}月 " + (e["jname"] if e.get("jname") else f"M{e['m']:.1f}" + (f" 最大震度{e['sh']}" if e["sh"] else ""))
         if vt - chapters[-1][0] >= 10:
             chapters.append((vt, label))
+        elif e.get("jname") and len(chapters) > 1 and not chapters[-1][2:]:
+            chapters[-1] = (vt, label)  # 10秒以内に続くときは、名前のある地震の方を残す
+        if e.get("jname") and chapters[-1][1] == label:
+            chapters[-1] = (vt, label, True)
         vt += hold
         knots.append((round(vt, 3), e["y"]))
         last = e["y"]
@@ -243,7 +247,7 @@ def meta(ep, eq, pauses, chapters):
         "",
     ]
     if len(chapters) >= 3:
-        lines += [f"{mmss(t)} {label}" for t, label in chapters] + [""]
+        lines += [f"{mmss(c[0])} {c[1]}" for c in chapters] + [""]
     if named:
         lines += ["■ 出てくる、名前の付いた地震（気象庁「日本付近で発生した主な被害地震」より）"]
         lines += [f"・{d.replace('-', '/')} {nm}" for d, nm in named] + [""]
