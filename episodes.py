@@ -144,7 +144,8 @@ def pref(code):
     return {"id": f"pref-{code:02d}", "kind": "pref", "pref": name, "start": 1923, "end": 2024,
             "view": pref_view(name), "min_m": 5.0, "big_m": 7.0, "sec_per_year": 2.5, "bins": "year",
             "max_pauses": 8, "title_main": f"{name}とその周りの地震 およそ100年",
-            "thumb": f"<span style=\"font-size:{104 if len(name) <= 3 else 92}px\">{name}</span><br>とその周りの地震",
+            "thumb": (f"<span style=\"font-size:{112 if len(name) <= 3 else 100}px\">{name}</span><br>"
+                      "<span style=\"font-size:74px;color:inherit\">とその周りの地震</span>"),
             "label": "1923〜2024年"}
 
 
