@@ -381,7 +381,7 @@ def build(ep, out, with_voice=True):
         **(section_data(ep) if ep["kind"] == "section" else {}),
         "map": json.loads((DATA / "japan_map.json").read_text()), "text": text,
         "thumb_html": f"<h1>{ep['thumb']}</h1>"
-                      f"<p>M{mm}以上 {total}回</p><div class=\"s\">{ep['label']}・気象庁のデータを地図に</div>",
+                      f"<p>M{mm}以上 {total}回</p><div class=\"s\">{ep['label']}・気象庁のデータを{'断面図' if ep['kind'] == 'section' else '地図'}に</div>",
         **({"thumb_view": ep["view"], "thumb_rbase": 2.2, "thumb_rmin": ep["min_m"]} if ep["kind"] == "aftershock" else {}),
         **({"thumb_view": ep["view"], "thumb_rbase": 2.6, "thumb_rmin": ep["min_m"], "focus": ep["pref"]} if ep["kind"] == "pref" else {}),
     }

@@ -11,7 +11,7 @@ svg{position:absolute;left:0;top:0}
 // 断面の回のサムネイル(1280×720)。下に断面図(地震をすべて打ったもの)、上に題名
 const NS="http://www.w3.org/2000/svg";
 const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
-function draw(d){const c=d.sec,s=document.getElementById("m"),X0=30,X1=1250,Y0=330,Y1=705;
+function draw(d){const c=d.sec,s=document.getElementById("m"),X0=30,X1=1250,Y0=372,Y1=708;
   const sx=v=>X0+v/c.length_km*(X1-X0),sy=z=>Y0+z/c.depth_max*(Y1-Y0),R=m=>1.7*Math.pow(1.8,m-d.rmin);
   for(const [a,b] of c.land)el("rect",{x:sx(a),y:Y0-12,width:Math.max(2,sx(b)-sx(a)),height:10,fill:"#5a6f8f"},s);
   el("line",{x1:X0,x2:X1,y1:Y0,y2:Y0,stroke:"#4a586c","stroke-width":2},s);
