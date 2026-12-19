@@ -2,6 +2,8 @@
 
 節目の日のある回(episodes.ANNIV)は、節目の日の4日前〜前日のあいだだけ、ほかの回より先に出す。
 それ以外の日は、ふだんの順番から外しておく(期間に出せなかった回は、次の年の節目を待つ)。
+毎月の振り返り(前の月の回)は、気象庁の震源リストに月末の日まで出たら、ふだんの回より先に出す(その月のうちに)。
+ふだんの回が尽きたら、前の公開から WEEKLY_HOURS 時間あける(週1回)。
 
   python3 next_episode.py               # 回の id を出す
   python3 next_episode.py --scheduled   # 定期実行用: 前の公開から MIN_HOURS 時間たっていなければとばす
@@ -46,8 +48,16 @@ def anniv_state(ep_id, today):
     return ("window" if start <= today else "wait"), day
 
 
-def choose(done, today):
-    """(出す回の id か None, 待っている節目の回と節目の日の一覧, 残りの本数)。"""
+WEEKLY_HOURS = 164  # ふだんの回が尽きたあとは週1回(毎日の定期実行で、7日目の同じ時刻に出るよう少し短く)
+
+
+def prev_month(today):
+    return f"{today.year}-{today.month - 1:02d}" if today.month > 1 else f"{today.year - 1}-12"
+
+
+def choose(done, today, month=None):
+    """(出す回の id か None, 待っている節目の回と節目の日の一覧, 残りの本数, ふだんの回の本数, 節目の期間の回か)。
+    順番: 節目の期間の回 → 毎月の回(month、出せるとき) → ふだんの回。"""
     eps = [e["id"] for e in episodes.all_episodes() if e["id"] not in done]
     window, regular, waiting = [], [], []
     for i in eps:
@@ -59,8 +69,18 @@ def choose(done, today):
         else:
             waiting.append((i, day))
     window = [i for _, i in sorted(window)]  # 期間が重なったときは、節目の日が近い回から
-    pick = (window or regular or [None])[0]
-    return pick, waiting, len(eps)
+    monthly = [f"month-{month}"] if month and f"month-{month}" not in done else []
+    pick = (window or monthly or regular or [None])[0]
+    return pick, waiting, len(eps), len(regular), bool(window)
+
+
+def month_ready(done, today):
+    """前の月の回が出せるなら "YYYY-MM"(気象庁の震源リストに月末の日まで出ているか、目次を1回だけ見る)。"""
+    ym = prev_month(today)
+    if ym < episodes.MONTHLY_FROM or f"month-{ym}" in done or today.day < 2:
+        return None
+    import monthly
+    return monthly.latest(today)
 
 
 def main():
@@ -70,27 +90,24 @@ def main():
     hist = json.loads((ROOT / "upload_history.json").read_text())
     public = [h for h in hist if h.get("privacy") == "public"]
     done = {h["id"] for h in public}
+    today = datetime.now(JST).date()
+    _, _, _, n_regular, in_window = choose(done, today)
     if a.scheduled and public:
         min_hours = float(os.environ.get("MIN_HOURS") or 20)
+        if n_regular == 0 and not in_window:  # ふだんの回が尽きたら週1回(節目の期間の回は、期間に間に合うよう MIN_HOURS のまま)
+            min_hours = max(min_hours, WEEKLY_HOURS)
         last = max(datetime.fromisoformat(h["uploaded_at"]) for h in public)
         hours = (datetime.now(timezone.utc) - last).total_seconds() / 3600
         if hours < min_hours:
-            print(f"前の公開から {hours:.1f} 時間(MIN_HOURS={min_hours:g})。今回はとばします")
+            print(f"前の公開から {hours:.1f} 時間(あける時間 {min_hours:g})。今回はとばします")
             out("skip", "true")
             return
-    today = datetime.now(JST).date()
-    pick, waiting, left = choose(done, today)
+    pick, waiting, left, n_regular, _ = choose(done, today, month_ready(done, today))
     for i, day in waiting:
         print(f"節目の日を待っている回: {i}({episodes.ANNIV[i][1]}、{day} の{episodes.WINDOW_DAYS}日前から)")
     if not pick:
-        if waiting:
-            print("いま出せる回はありません(節目の日を待っています)")
-            out("skip", "true")
-            out("waiting", "true")
-        else:
-            print("出せる回がもうありません(新しい年のデータが出るまで待つか、episodes.py に回を足す)")
-            out("skip", "true")
-            out("none_left", "true")
+        print("いま出せる回はありません(毎月の回・新しい年の回・節目の日を待っています)")
+        out("skip", "true")
         return
     out("skip", "false")
     out("episode", pick)

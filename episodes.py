@@ -6,6 +6,7 @@ kind:
   aftershock … 名前の付いた地震1つについて、本震の7日前〜90日後に震源の近くで起きた地震(aftershock.py が data/aftershock/ を作る)
   pref     … 都道府県ごと。その都道府県を真ん中にした地図の範囲で、1923〜2024年に起きた M5以上
   year     … 1年ごと。日本とその周りの M5以上。気象庁の表で名前の付いた地震のある年と、2025年からの新しい年(毎年1本)
+  month    … 毎月の振り返り。前の月の M3以上(気象庁「震源リスト」の速報値、monthly.py)。翌月の3日から出せる
 """
 import math
 import datetime as dt
@@ -213,7 +214,20 @@ def all_episodes():
     return new_years() + out
 
 
+MONTHLY_FROM = "2026-11"  # 毎月の回は、この月の分から
+
+
+def month_ep(ym):
+    y, m = map(int, ym.split("-"))
+    return {"id": f"month-{ym}", "kind": "month", "ym": ym, "start": y, "end": y, "min_m": 3.0, "big_m": 5.0,
+            "bins": "day", "sec_per_day": 5.0, "max_pauses": 6,
+            "title_main": f"{y}年{m}月の日本の地震", "thumb": f"<span>{y}年{m}月</span>の<br>日本の地震",
+            "label": f"{y}年{m}月"}
+
+
 def get(ep_id):
+    if re.fullmatch(r"month-\d{4}-\d{2}", ep_id):
+        return month_ep(ep_id[6:])
     for e in all_episodes():
         if e["id"] == ep_id:
             return e

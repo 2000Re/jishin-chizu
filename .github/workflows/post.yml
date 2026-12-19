@@ -40,7 +40,6 @@ jobs:
     outputs:
       skip: ${{ steps.next.outputs.skip }}
       episode: ${{ steps.next.outputs.episode }}
-      none_left: ${{ steps.next.outputs.none_left }}
     steps:
       - uses: actions/checkout@v4
       - id: next
@@ -100,6 +99,8 @@ jobs:
             out/meta.json
             out/video.mp4
             out/thumb.jpg
+            out/month.json
+          if-no-files-found: warn
           retention-days: 14
 
   upload:
@@ -131,31 +132,16 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          id=$(python -c 'import json;print(json.load(open("out/meta.json"))["id"])')
+          # 毎月の回は、集めた震源リスト(速報値)も残す
+          if [ -f out/month.json ]; then mkdir -p data/monthly && cp out/month.json "data/monthly/${id#month-}.json"; git add data/monthly; fi
           git add upload_history.json
-          git commit -m "Upload $(python -c 'import json;print(json.load(open("out/meta.json"))["id"])')"
+          git commit -m "Upload $id"
           for i in 1 2 3 4; do
             git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME" && exit 0
             sleep $((2 ** i))
           done
           exit 1
-
-  none-left:
-    # 出せる回がなくなったら Issue で知らせる(すでに開いていれば何もしない)
-    needs: check
-    if: ${{ needs.check.outputs.none_left == 'true' }}
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Open an issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh label create none-left --color fbca04 --force >/dev/null
-          existing=$(gh issue list --label none-left --state open --json number --jq '.[0].number')
-          if [ -z "$existing" ]; then
-            gh issue create --label none-left --title "出せる回がなくなりました" \
-              --body "episodes.py の回をすべて公開しました。新しいシリーズを足すか、AUTO_POST を false にしてください(README)。"
-          fi
 
   notify-failure:
     needs: [check, generate, upload]

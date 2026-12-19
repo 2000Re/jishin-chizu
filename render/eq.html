@@ -3,12 +3,13 @@
 html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:"Noto Sans CJK JP",sans-serif}
 svg#map{position:absolute;left:30px;top:20px}
 .panel{position:absolute;left:1120px;top:60px;width:740px}
-.year{white-space:nowrap;font-size:190px;font-weight:900;line-height:1;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.year{white-space:nowrap;height:190px;font-size:190px;font-weight:900;line-height:1;letter-spacing:.02em;font-variant-numeric:tabular-nums}
 .sub{font-size:40px;color:var(--ink);margin-top:6px;display:none}
 .cnt{font-size:40px;color:var(--sub);margin-top:14px}.cnt b{color:var(--ink);font-size:56px;font-variant-numeric:tabular-nums}
 .cards{margin-top:34px;display:flex;flex-direction:column;gap:14px}
 .card{background:#182030;border-left:8px solid var(--hot);padding:14px 22px;font-size:34px;font-weight:700;opacity:0}
 .card .nm{font-size:30px;color:#ffb347;margin-bottom:2px}
+.card .pl{font-size:32px;color:#ffb347;margin-left:22px}
 .card small{display:block;font-size:26px;color:var(--sub);font-weight:500}
 svg#bars{position:absolute;left:1120px;top:790px}
 .src{position:absolute;left:40px;right:40px;bottom:22px;font-size:20px;color:var(--sub)}
@@ -53,7 +54,8 @@ function setData(d){D=d;
 // 余震の回: 本震からの日数 y を、日付と「本震から○日後」にする(データの時刻は日本時間。UTC として計算するとずれない)
 function dayLabel(y){y=Math.min(y,D.text.after-1e-6);
   const d=new Date(D.text.main_ms+y*86400000),M=d.getUTCMonth()+1,Dd=d.getUTCDate();
-  $("year").textContent=`${M}月${Dd}日`;
+  const lab=`${M}月${Dd}日`;$("year").textContent=lab;
+  $("year").style.fontSize=lab.length>=6?"150px":"";  // 「11月20日」のように長いと右にはみ出すので小さく
   // 1年ごとの回: y は1月1日からの日数。下の行は年だけ
   if(D.text.mode==="year"){$("sub").style.display="block";$("sub").textContent=`${d.getUTCFullYear()}年`;return;}
   const dd=Math.floor((d-new Date(D.text.main_day_ms))/86400000);
@@ -79,6 +81,6 @@ function render(t){
   for(const {b,r} of bars)r.setAttribute("opacity",t>=b.b?0.85:t>=b.a?0.5:0);
   const last=recent.slice(-3).reverse();
   $("cards").innerHTML=last.map((e,i)=>{const [d,h]=e.t.split("T"),[Y,M,Dd]=d.split("-").map(Number);
-    return `<div class="card" style="opacity:${i?0.55:1}">${e.name?`<div class="nm">${e.name}</div>`:""}M${e.m.toFixed(1)}${"　最大震度"+(e.sh||"　記録なし")}<small>${Y}年${M}月${Dd}日 ${h}</small></div>`}).join("");
+    return `<div class="card" style="opacity:${i?0.55:1}">${D.text.nosh?`M${e.m.toFixed(1)}<span class="pl">${e.name||""}</span>`:`${e.name?`<div class="nm">${e.name}</div>`:""}M${e.m.toFixed(1)}${"　最大震度"+(e.sh||"　記録なし")}`}<small>${Y}年${M}月${Dd}日 ${h}</small></div>`}).join("");
 }
 </script></body></html>
