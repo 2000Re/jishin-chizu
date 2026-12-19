@@ -3,7 +3,7 @@
 節目の日のある回(episodes.ANNIV)は、節目の日の4日前〜前日のあいだだけ、ほかの回より先に出す。
 それ以外の日は、ふだんの順番から外しておく(期間に出せなかった回は、次の年の節目を待つ)。
 毎月の振り返り(前の月の回)は、気象庁の震源リストに月末の日まで出たら、ふだんの回より先に出す(その月のうちに)。
-ふだんの回が尽きたら、前の公開から WEEKLY_HOURS 時間あける(週1回)。
+前の公開から WEEKLY_HOURS 時間あける(週1回)。節目の期間の回だけは MIN_HOURS。
 
   python3 next_episode.py               # 回の id を出す
   python3 next_episode.py --scheduled   # 定期実行用: 前の公開から MIN_HOURS 時間たっていなければとばす
@@ -48,7 +48,7 @@ def anniv_state(ep_id, today):
     return ("window" if start <= today else "wait"), day
 
 
-WEEKLY_HOURS = 164  # ふだんの回が尽きたあとは週1回(毎日の定期実行で、7日目の同じ時刻に出るよう少し短く)
+WEEKLY_HOURS = 164  # 週1回(2026年12月から。毎日の定期実行で、7日目の同じ時刻に出るよう少し短く)
 
 
 def prev_month(today):
@@ -94,7 +94,7 @@ def main():
     _, _, _, n_regular, in_window = choose(done, today)
     if a.scheduled and public:
         min_hours = float(os.environ.get("MIN_HOURS") or 20)
-        if n_regular == 0 and not in_window:  # ふだんの回が尽きたら週1回(節目の期間の回は、期間に間に合うよう MIN_HOURS のまま)
+        if not in_window:  # 週1回(節目の期間の回は、期間に間に合うよう MIN_HOURS のまま)
             min_hours = max(min_hours, WEEKLY_HOURS)
         last = max(datetime.fromisoformat(h["uploaded_at"]) for h in public)
         hours = (datetime.now(timezone.utc) - last).total_seconds() / 3600

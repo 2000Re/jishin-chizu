@@ -12,7 +12,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-STALL_HOURS = 100       # 3日おき(70時間あけて毎日19:13に起動)なら、ふだんの間隔は72時間ほど
+STALL_HOURS = 200       # 週1回(164時間あけて毎日19:13に起動)なら、ふだんの間隔は168時間
 HISTORY = Path(__file__).resolve().parent / "upload_history.json"
 
 

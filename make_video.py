@@ -130,6 +130,9 @@ def pick_pauses(ep, eq):
     return sorted(chosen, key=lambda e: e["t"])
 
 
+PLACE = {}
+
+
 def say_pause(e, kind=""):
     y, m, d = map(int, e["t"][:10].split("-"))
     s = ("" if kind == "month" else f"{y}年") + f"{m}月{DAY.get(d, f'{d}にち')}。"
@@ -137,7 +140,15 @@ def say_pause(e, kind=""):
         s += e["nread"] + "。"
     s += f"マグニチュード{e['m']:.1f}"
     s += f"、最大震度{e['sh']}。" if e["sh"] else "。"
+    if kind == "month" and PLACE.get(e["place"]):  # 毎月の回は、確かめた読みのある震央地名を、マグニチュードのあとに
+        s += PLACE[e["place"]].replace("・", "、") + "。"
     return s
+
+
+def place_readings():
+    p = ROOT / "place_readings.json"
+    d = json.loads(p.read_text()) if p.exists() else {}
+    return {k: v for k, v in d.items() if not k.startswith("_")} if d.get("_confirmed") else {}
 
 
 def texts(ep, n):
@@ -639,7 +650,12 @@ def main():
     ep = episodes.get(a.episode)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    PLACE.update(place_readings())
     eq, pauses, chapters, _ = build(ep, out, with_voice=not a.test)
+    if ep["kind"] == "month":
+        miss = sorted({e["place"] for e in pauses if e["place"] not in PLACE})
+        if miss:
+            print("読みを確かめていないので読み上げなかった震央地名:", "、".join(miss), file=sys.stderr)
     print(f"{ep['id']}: {len(eq)} quakes, {len(pauses)} pauses ({sum(1 for e in pauses if e.get('jname'))} named)")
     for e in pauses:
         print("  ", say_pause(e, ep["kind"]))
