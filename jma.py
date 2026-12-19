@@ -159,6 +159,8 @@ def main():
     DATA.mkdir(exist_ok=True)
     (DATA / "quakes_m5.json").write_text(json.dumps(quakes, ensure_ascii=False, separators=(",", ":")) + "\n")
     (DATA / "named.json").write_text(json.dumps(named, ensure_ascii=False, indent=1) + "\n")
+    import aftershock  # 余震のシリーズ用に、名前の付いた地震の前後の地震(小さいものも)を取り出す
+    aftershock.extract()
     years = sorted({e["t"][:4] for e in quakes})
     print(f"quakes M{MIN_M}+: {len(quakes)} ({years[0]}-{years[-1]}), named: {len(named)}")
 

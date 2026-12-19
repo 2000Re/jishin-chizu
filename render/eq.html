@@ -4,6 +4,7 @@ html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--b
 svg#map{position:absolute;left:30px;top:20px}
 .panel{position:absolute;left:1120px;top:60px;width:740px}
 .year{white-space:nowrap;font-size:190px;font-weight:900;line-height:1;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.sub{font-size:40px;color:var(--ink);margin-top:6px;display:none}
 .cnt{font-size:40px;color:var(--sub);margin-top:14px}.cnt b{color:var(--ink);font-size:56px;font-variant-numeric:tabular-nums}
 .cards{margin-top:34px;display:flex;flex-direction:column;gap:14px}
 .card{background:#182030;border-left:8px solid var(--hot);padding:14px 22px;font-size:34px;font-weight:700;opacity:0}
@@ -17,7 +18,7 @@ svg#bars{position:absolute;left:1120px;top:790px}
 </style></head><body>
 <svg id="map" width="1080" height="900"></svg>
 <div class="leg" id="leg"></div>
-<div class="panel"><div class="year" id="year"></div><div class="cnt"><span id="cl"></span> 累計 <b id="n">0</b> 回</div><div class="cards" id="cards"></div></div>
+<div class="panel"><div class="year" id="year"></div><div class="sub" id="sub"></div><div class="cnt"><span id="cl"></span> 累計 <b id="n">0</b> 回</div><div class="cards" id="cards"></div></div>
 <svg id="bars" width="740" height="200"></svg>
 <div class="src" id="src"></div>
 <div class="title" id="title"></div>
@@ -26,10 +27,15 @@ svg#bars{position:absolute;left:1120px;top:790px}
 let D, dots=[], bars=[];
 const NS="http://www.w3.org/2000/svg", $=id=>document.getElementById(id);
 const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
-const L0=122,L1=150,A0=23,A1=47,K=Math.cos(35*Math.PI/180),S=Math.min(1080/((L1-L0)*K),900/(A1-A0));
-const OX=(1080-(L1-L0)*K*S)/2, px=(lo,la)=>[OX+(lo-L0)*K*S,(A1-la)*S];
-const R=m=>4*Math.pow(1.9,m-6);
+// 地図の範囲(経度 L0〜L1・緯度 A0〜A1)。余震の回は data.view で震源の近くに寄せる
+let L0=122,L1=150,A0=23,A1=47,K,S,OX,OY;
+const px=(lo,la)=>[OX+(lo-L0)*K*S,OY+(A1-la)*S];
+let R=m=>4*Math.pow(1.9,m-6);
+function setView(v){[L0,L1,A0,A1]=v;K=Math.cos((A0+A1)/2*Math.PI/180);S=Math.min(1080/((L1-L0)*K),900/(A1-A0));
+  OX=(1080-(L1-L0)*K*S)/2;OY=(900-(A1-A0)*S)/2;}
+setView([L0,L1,A0,A1]);
 function setData(d){D=d;
+  if(d.view){setView(d.view);const b=d.rbase,mn=d.rmin;R=m=>b*Math.pow(1.8,m-mn);}
   for(const f of d.map.features){const ps=f.geometry.type==="Polygon"?[f.geometry.coordinates]:f.geometry.coordinates;
     for(const p of ps)for(const g of p)el("path",{d:"M"+g.map(([a,b])=>px(a,b).map(v=>v.toFixed(1)).join(",")).join("L")+"Z",fill:"#263040",stroke:"#3a4658","stroke-width":1},$("map"));}
   const gd=el("g",{},$("map"));
@@ -38,18 +44,26 @@ function setData(d){D=d;
   $("leg").innerHTML=d.text.legend; $("cl").textContent=d.text.count_label; $("src").textContent=d.text.src;
   $("title").innerHTML=d.text.title_html;
   // 1か月ごとのときは、大地震の月だけが飛び出さないよう平方根で高さを決める
-  const sq=d.text.month, hv=n=>sq?Math.sqrt(n):n;
+  const sq=d.text.month||d.text.mode==="days", hv=n=>sq?Math.sqrt(n):n;
   const w=740/d.bins.length, mx=Math.max(1,...d.bins.map(b=>hv(b.n))), k=190/mx;
   for(let i=0;i<d.bins.length;i++){const b=d.bins[i];bars.push({b,r:el("rect",{x:i*w,y:200-hv(b.n)*k,width:Math.max(1,w-1.5),height:hv(b.n)*k,fill:"#ff5a36",opacity:0},$("bars"))});}
 }
+// 余震の回: 本震からの日数 y を、日付と「本震から○日後」にする(データの時刻は日本時間。UTC として計算するとずれない)
+function dayLabel(y){y=Math.min(y,D.text.after-1e-6);
+  const d=new Date(D.text.main_ms+y*86400000),M=d.getUTCMonth()+1,Dd=d.getUTCDate();
+  $("year").textContent=`${M}月${Dd}日`;
+  const dd=Math.floor((d-new Date(D.text.main_day_ms))/86400000);
+  $("sub").style.display="block";
+  $("sub").textContent=`${d.getUTCFullYear()}年　`+(dd<0?`本震の${-dd}日前`:dd===0?"本震の日":`本震から${dd}日後`);}
 const clamp=x=>Math.max(0,Math.min(1,x));
 function yearAt(t){const k=D.knots;if(t<=k[0][0])return k[0][1];for(let i=1;i<k.length;i++){const [a,ya]=k[i-1],[b,yb]=k[i];if(t<=b)return b>a?ya+(t-a)/(b-a)*(yb-ya):yb;}return k[k.length-1][1];}
 function render(t){
   $("title").style.opacity=t<D.intro-0.6?1:clamp((D.intro-t)/0.6);
   const end=D.knots[D.knots.length-1][0];
   if(t>end+1){$("title").style.opacity=clamp((t-end-1)/0.8);$("title").innerHTML=D.text.outro_html;}
+  if(D.text.mode==="days"){dayLabel(yearAt(t));}else{
   const y=Math.min(yearAt(t),D.end+0.9999);
-  $("year").textContent=Math.floor(y)+"年"+(D.text.month?" "+(Math.floor((y%1)*12)+1)+"月":"");
+  $("year").textContent=Math.floor(y)+"年"+(D.text.month?" "+(Math.floor((y%1)*12)+1)+"月":"");}
   let n=0;const recent=[];
   for(const {e,c,ring} of dots){const a=t-e.vt;
     if(a<0){c.setAttribute("r",0);if(ring)ring.setAttribute("r",0);continue;}

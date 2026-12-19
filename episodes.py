@@ -3,7 +3,10 @@
 kind:
   overview … 1923〜2024年の M6以上(サンプルとして作ったもの)
   decade   … 10年ごと(1920年代〜2020年代)の M5以上。2020年代はデータのある年まで
+  aftershock … 名前の付いた地震1つについて、本震の7日前〜90日後に震源の近くで起きた地震(aftershock.py が data/aftershock/ を作る)
 """
+import datetime as dt
+import re
 import json
 from pathlib import Path
 
@@ -43,12 +46,41 @@ ANNIV = {
 WINDOW_DAYS = 4
 
 
+def short_name(nm):
+    """「兵庫県南部地震（阪神・淡路大震災）」→「阪神・淡路大震災」。括弧のないものはそのまま。"""
+    m = re.search(r"（(.+?)）", nm)
+    return m[1] if m else nm
+
+
+def aftershock(s):
+    t0 = dt.datetime.fromisoformat(s["main"]["t"])
+    a, b = t0 - dt.timedelta(days=7), t0 + dt.timedelta(days=90)
+    nm = short_name(s["name"])
+    return {"id": s["id"], "kind": "aftershock", "name": s["name"], "reading": s["reading"], "main": s["main"],
+            "box": s["box"], "view": s["box"], "min_m": s["min_m"], "big_m": max(s["min_m"] + 2, s["main"]["m"] - 1.5),
+            "before": 7, "after": 90, "bins": "day", "max_pauses": 6, "count": s["count"],
+            "title_main": f"{nm}（{t0.year}年）", "short": nm,
+            "thumb": (f"<span style=\"font-size:{92 if len(nm) <= 7 else 74}px\">{nm}</span>"
+                      f"<br>前後97日の地震"),
+            "label": f"{a.year}年{a.month}月{a.day}日〜" + (f"{b.year}年" if b.year != a.year else "") + f"{b.month}月{b.day}日"}
+
+
+def aftershocks():
+    """余震の回。震災の名前があるもの、最大震度7、地震の数が多いものの順。"""
+    p = DATA / "aftershock" / "index.json"
+    if not p.exists():
+        return []
+    idx = json.loads(p.read_text())
+    idx.sort(key=lambda s: ("震災" in s["name"], s["main"]["shindo"] == "7", s["count"]), reverse=True)
+    return [aftershock(s) for s in idx]
+
+
 def all_episodes():
     end = last_year()
     out = []
     for o in ORDER:
         out.append(overview() if o == "overview" else decade(o, end))
-    return out
+    return out + aftershocks()
 
 
 def get(ep_id):

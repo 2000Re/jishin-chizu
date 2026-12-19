@@ -12,12 +12,16 @@ svg{position:absolute;left:0;top:0}
 const NS="http://www.w3.org/2000/svg";
 const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
 function draw(d){
-  const L0=124,L1=150,A0=24,A1=46,K=Math.cos(35*Math.PI/180),S=720/(A1-A0)*1.02,OX=600;
-  const px=(lo,la)=>[OX+(lo-L0)*K*S,(A1-la)*S];
+  let L0=124,L1=150,A0=24,A1=46,K=Math.cos(35*Math.PI/180),S=720/(A1-A0)*1.02,OX=600,OY=0;
+  let rr=m=>3.2*Math.pow(1.9,m-6);
+  if(d.thumb_view){[L0,L1,A0,A1]=d.thumb_view;K=Math.cos((A0+A1)/2*Math.PI/180);
+    S=Math.min(760/((L1-L0)*K),720/(A1-A0));OX=520+(760-(L1-L0)*K*S)/2;OY=(720-(A1-A0)*S)/2;
+    const b=d.thumb_rbase,mn=d.thumb_rmin;rr=m=>b*Math.pow(1.8,m-mn);}
+  const px=(lo,la)=>[OX+(lo-L0)*K*S,OY+(A1-la)*S];
   const s=document.getElementById("m");
   for(const f of d.map.features){const ps=f.geometry.type==="Polygon"?[f.geometry.coordinates]:f.geometry.coordinates;
     for(const p of ps)for(const g of p)el("path",{d:"M"+g.map(([a,b])=>px(a,b).map(v=>v.toFixed(1)).join(",")).join("L")+"Z",fill:"#263040",stroke:"#3a4658","stroke-width":1},s);}
-  for(const e of d.eq){const [x,y]=px(e.lon,e.lat);el("circle",{cx:x,cy:y,r:3.2*Math.pow(1.9,e.m-6),fill:"#ff5a36",opacity:e.m>=7?0.9:0.45},s);}
+  for(const e of d.eq){const [x,y]=px(e.lon,e.lat);el("circle",{cx:x,cy:y,r:rr(e.m),fill:"#ff5a36",opacity:e.big||e.m>=7?0.9:0.45},s);}
   document.getElementById("t").innerHTML=d.thumb_html;
 }
 </script></body></html>

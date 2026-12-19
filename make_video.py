@@ -81,8 +81,13 @@ def match_names(eq, readings):
 def pick_pauses(ep, eq):
     """止める場面を選ぶ。名前のある地震は必ず。ほかは震度・被害・規模の大きい順に、
     すでに選んだ地震から3日以内のもの(同じ地震の余震など)は除いて max_pauses まで。"""
+    gap = 3 / 365  # 年の単位で3日
     if ep["kind"] == "overview":
         cand = [e for e in eq if e["m"] >= 8.0 or e["shindo"] == "7" or e["dmg"] in ("6", "7") or e.get("jname")]
+    elif ep["kind"] == "aftershock":
+        # 本震と、震度・規模の大きい地震(本震の前の地震も含む)。日の単位で、選んだ地震から3時間以内はとばす
+        gap = 3 / 24
+        cand = [e for e in eq if e.get("jname") or e["shindo"] in SH_RANK or e["m"] >= ep["main"]["m"] - 1.5]
     else:
         cand = [e for e in eq if e.get("jname") or e["m"] >= 7.0 or e["shindo"] in ("7", "D", "6", "C")
                 or e["dmg"] in ("4", "5", "6", "7")]
@@ -92,7 +97,7 @@ def pick_pauses(ep, eq):
 
     chosen = []
     for e in sorted(cand, key=score, reverse=True):
-        near = [c for c in chosen if abs(yfrac(c["t"]) - yfrac(e["t"])) < 3 / 365]
+        near = [c for c in chosen if abs(c["y"] - e["y"]) < gap]
         if near and not (e.get("jname") and all(c.get("jname") != e["jname"] for c in near)):
             continue
         if len(chosen) >= ep["max_pauses"] and not e.get("jname"):
@@ -112,8 +117,15 @@ def say_pause(e):
 
 
 def texts(ep, n):
-    s, e, mm = ep["start"], ep["end"], f"{ep['min_m']:g}"
-    years = e - s + 1
+    s, e, mm = ep.get("start"), ep.get("end"), f"{ep['min_m']:g}"
+    years = (e - s + 1) if s else 0
+    if ep["kind"] == "aftershock":
+        y, m, d = map(int, ep["main"]["t"][:10].split("-"))
+        intro = (f"{ep['reading']}。{y}年{m}月{DAY.get(d, f'{d}にち')}に起きた、マグニチュード{ep['main']['m']:.1f}の地震です。"
+                 f"その前の{ep['before']}日間と、あとの{ep['after']}日間に、震源の近くで起きた、"
+                 f"マグニチュード{mm}以上の地震を、気象庁のデータで見ていきます。")
+        outro = f"本震のあとの{ep['after']}日間に、震源の近くで起きたマグニチュード{mm}以上の地震は、{n}回でした。"
+        return intro, outro
     if ep["kind"] == "overview":
         intro = f"{s}年から、{e}年まで。日本とその周りで起きた、マグニチュード{mm}以上の地震を、気象庁のデータで見ていきます。"
         outro = f"{s}年から、{e}年までの、およそ100年。マグニチュード{mm}以上の地震は、{n}回でした。"
@@ -130,10 +142,21 @@ def mmss(t):
 
 def build(ep, out, with_voice=True):
     readings = {k: v for k, v in json.loads((ROOT / "readings.json").read_text()).items() if not k.startswith("_")}
-    allq = json.loads((DATA / "quakes_m5.json").read_text())
-    eq = [dict(e) for e in allq if ep["start"] <= int(e["t"][:4]) <= ep["end"] and e["m"] >= ep["min_m"]]
+    if ep["kind"] == "aftershock":
+        # 時間の単位は「本震からの日数」。最初の1日をゆっくり、あとは速く
+        t0 = dt.datetime.fromisoformat(ep["main"]["t"])
+        eq = [dict(e) for e in json.loads((DATA / "aftershock" / f"{ep['id']}.json").read_text())]
+        for e in eq:
+            e["y"] = (dt.datetime.fromisoformat(e["t"]) - t0).total_seconds() / 86400
+        b, a = ep["before"], ep["after"]
+        segs = [(-b, -1, 3.0), (-1, 0, 10.0), (0, 1, 60.0), (1, 7, 8.0), (7, a, 1.2)]
+    else:
+        allq = json.loads((DATA / "quakes_m5.json").read_text())
+        eq = [dict(e) for e in allq if ep["start"] <= int(e["t"][:4]) <= ep["end"] and e["m"] >= ep["min_m"]]
+        for e in eq:
+            e["y"] = yfrac(e["t"])
+        segs = [(ep["start"], ep["end"] + 1, ep["sec_per_year"])]
     for e in eq:
-        e["y"] = yfrac(e["t"])
         e["sh"] = SH.get(e["shindo"], "")
         e["big"] = e["m"] >= ep["big_m"]
     unread = match_names(eq, readings)
@@ -141,7 +164,8 @@ def build(ep, out, with_voice=True):
         print("読みが readings.json にないため使わなかった名前:", "、".join(unread), file=sys.stderr)
     pauses = pick_pauses(ep, eq)
     n = len(eq)
-    intro_say, outro_say = texts(ep, n)
+    n_after = sum(1 for e in eq if e["y"] > 0) if ep["kind"] == "aftershock" else n
+    intro_say, outro_say = texts(ep, n_after)
     vo = out / "vo"
     vo.mkdir(parents=True, exist_ok=True)
     clips = []
@@ -156,32 +180,45 @@ def build(ep, out, with_voice=True):
     di = voice(intro_say, "intro", 9.0)
     clips.append((str(vo / "intro.wav"), 0.8))
     intro = round(0.8 + di + 0.8, 2)
-    spy = ep["sec_per_year"]
-    y0, y1 = ep["start"], ep["end"] + 1
-    knots = [(intro, y0)]
-    vt, last = intro, y0
+    y0, y1 = segs[0][0], segs[-1][1]
+
+    def base(y):
+        """y までの、止まる場面を入れない経過秒数。"""
+        t = 0.0
+        for a, b, sp in segs:
+            if y <= a:
+                break
+            t += (min(y, b) - a) * sp
+        return t
+
+    bounds = sorted({a for a, _, _ in segs} | {b for _, b, _ in segs})
+    items = sorted([(y, 0, None) for y in bounds] + [(e["y"], 1, e) for e in pauses], key=lambda x: (x[0], x[1]))
+    knots = []
+    acc = 0.0
     chapters = [(0, "はじめに")]
-    for i, e in enumerate(pauses):
-        vt += (e["y"] - last) * spy
-        knots.append((round(vt, 3), e["y"]))
+    i = 0
+    for y, is_pause, e in items:
+        vt = intro + base(y) + acc
+        knots.append((round(vt, 3), y))
+        if not is_pause:
+            continue
         d = voice(say_pause(e), f"p{i}", 6.0)
         clips.append((str(vo / f"p{i}.wav"), vt + 0.35))
+        i += 1
         hold = max(2.5, d + 0.8)
         e["hold"] = round(vt + hold, 3)
-        y, m, _ = e["t"][:10].split("-")
-        label = f"{int(y)}年{int(m)}月 " + (e["jname"] if e.get("jname") else f"M{e['m']:.1f}" + (f" 最大震度{e['sh']}" if e["sh"] else ""))
+        yy, mo, da = map(int, e["t"][:10].split("-"))
+        when = f"{mo}月{da}日 " if ep["kind"] == "aftershock" else f"{yy}年{mo}月 "
+        label = when + (e["jname"] if e.get("jname") else f"M{e['m']:.1f}" + (f" 最大震度{e['sh']}" if e["sh"] else ""))
         if vt - chapters[-1][0] >= 10:
             chapters.append((vt, label))
         elif e.get("jname") and len(chapters) > 1 and not chapters[-1][2:]:
             chapters[-1] = (vt, label)  # 10秒以内に続くときは、名前のある地震の方を残す
         if e.get("jname") and chapters[-1][1] == label:
             chapters[-1] = (vt, label, True)
-        vt += hold
-        knots.append((round(vt, 3), e["y"]))
-        last = e["y"]
-    vt += (y1 - last) * spy
-    knots.append((round(vt, 3), y1))
-    end = vt
+        acc += hold
+        knots.append((round(vt + hold, 3), y))
+    end = intro + base(y1) + acc
 
     def vtime(y):
         for (a, ya), (b, yb) in zip(knots, knots[1:]):
@@ -199,7 +236,10 @@ def build(ep, out, with_voice=True):
 
     # 下の棒グラフ: overview は1年ごと、decade は1か月ごと
     bins = []
-    if ep["bins"] == "year":
+    if ep["bins"] == "day":
+        for dd in range(int(y0), int(y1)):
+            bins.append({"a": vtime(dd), "b": vtime(dd + 1), "n": sum(1 for e in eq if dd <= e["y"] < dd + 1)})
+    elif ep["bins"] == "year":
         for y in range(y0, y1):
             bins.append({"a": vtime(y), "b": vtime(y + 1), "n": sum(1 for e in eq if int(e["y"]) == y)})
     else:
@@ -220,14 +260,31 @@ def build(ep, out, with_voice=True):
         "outro_html": f"<h1>{ep['label']}</h1><p>M{mm}以上の地震は {total} 回</p>"
                       f"<p style=\"font-size:30px\">出典：気象庁「震源データ」を加工して作成</p>",
     }
+    if ep["kind"] == "aftershock":
+        bx = ep["box"]
+        main_ms = int((t0 - dt.datetime(1970, 1, 1)).total_seconds() * 1000)
+        day_ms = int((dt.datetime(t0.year, t0.month, t0.day) - dt.datetime(1970, 1, 1)).total_seconds() * 1000)
+        text.update({
+            "legend": f"円の大きさ = マグニチュード<br>（M{mm}以上）",
+            "mode": "days", "main_ms": main_ms, "main_day_ms": day_ms, "after": ep["after"],
+            "src": f"出典：気象庁「震源データ」（地震月報(カタログ編)、{HYPO_URL}）を加工して作成。"
+                   f"北緯{bx[2]:.1f}〜{bx[3]:.1f}度・東経{bx[0]:.1f}〜{bx[1]:.1f}度、M{mm} 以上の地震をすべて表示（余震ではないものも含みます）。"
+                   "古い年代は小さな地震の記録が少なくなっています。地図：Natural Earth",
+            "title_html": f"<h1>{ep['title_main']}</h1><p>{ep['label']}、震源の近くのマグニチュード{mm}以上 {total} 回</p>"
+                          f"<p style=\"font-size:30px\">気象庁の震源データより</p>",
+            "outro_html": f"<h1>{ep['title_main']}</h1><p>本震のあとの{ep['after']}日間に M{mm}以上 {n_after:,} 回</p>"
+                          f"<p style=\"font-size:30px\">出典：気象庁「震源データ」を加工して作成</p>",
+        })
     keep = ("t", "lat", "lon", "m", "sh", "big", "vt")
     data = {
         "eq": [{**{k: e[k] for k in keep}, **({"name": e["jname"]} if e.get("jname") else {}),
                 **({"hold": e["hold"]} if e.get("hold") else {})} for e in eq],
-        "knots": knots, "length": length, "intro": intro, "end": ep["end"], "bins": bins, "total": n,
+        "knots": knots, "length": length, "intro": intro, "end": ep.get("end", 0), "bins": bins, "total": n,
+        **({"view": ep["view"], "rbase": 2.6, "rmin": ep["min_m"]} if ep["kind"] == "aftershock" else {}),
         "map": json.loads((DATA / "japan_map.json").read_text()), "text": text,
         "thumb_html": f"<h1>{ep['thumb']}</h1>"
                       f"<p>M{mm}以上 {total}回</p><div class=\"s\">{ep['label']}・気象庁のデータを地図に</div>",
+        **({"thumb_view": ep["view"], "thumb_rbase": 2.2, "thumb_rmin": ep["min_m"]} if ep["kind"] == "aftershock" else {}),
     }
     (out / "data.json").write_text(json.dumps(data, ensure_ascii=False))
     (out / "clips.json").write_text(json.dumps(clips))
@@ -242,6 +299,8 @@ def meta(ep, eq, pauses, chapters):
         if e.get("jname") and e["jname"] not in [x[1] for x in named]:
             named.append((e["t"][:10], e["jname"]))
     title = f"{ep['title_main']}｜{ep['label']} M{mm}以上 {n:,}回を地図で【気象庁データ】"
+    if ep["kind"] == "aftershock":
+        return meta_aftershock(ep, eq, pauses, chapters)
     if ep["kind"] == "decade" and named:
         # 震災の名前で探す人に届くよう、名前の付いた地震を題名に入れる(震災の名前があるもの、最大震度、規模の順に3つまで)。
         # 「（〇〇大震災）」のあるものは、よく探される震災の名前の方を使う
@@ -286,6 +345,49 @@ def meta(ep, eq, pauses, chapters):
     tags = ["地震", "日本の地震", "地震の歴史", "気象庁", "震源", "地図", "データ", "マグニチュード", ep["label"]]
     tags += [nm.split("（")[0] for _, nm in named][:10]
     return {"id": ep["id"], "title": title[:100], "description": "\n".join(lines)[:4900], "tags": tags,
+            "video": "video.mp4", "thumbnail": "thumb.jpg", "quakes": n, "pauses": len(pauses)}
+
+
+def meta_aftershock(ep, eq, pauses, chapters):
+    mm = f"{ep['min_m']:g}"
+    n = len(eq)
+    n_after = sum(1 for e in eq if e["y"] > 0)
+    mn = ep["main"]
+    y, mo, d = map(int, mn["t"][:10].split("-"))
+    sh = SH.get(mn["shindo"], "")
+    bx = ep["box"]
+    title = f"{ep['short']}（{y}年）｜本震の前後97日間 M{mm}以上 {n:,}回の地震を地図で【気象庁データ】"
+    lines = [
+        f"{ep['name']}は、{y}年{mo}月{d}日 {mn['t'][11:16]}に起きた、マグニチュード{mn['m']:.1f}"
+        + (f"・最大震度{sh}" if sh else "") + "の地震です。",
+        f"本震の7日前から90日後までに、震源の近くで起きたマグニチュード{mm}以上の地震 {n:,}回を、気象庁の震源データから地図に描きました。",
+        f"本震のあとの90日間には {n_after:,}回ありました。最初の1日はゆっくり、そのあとは速く進みます。円の大きさはマグニチュードです。",
+        "",
+    ]
+    if len(chapters) >= 3:
+        lines += [f"{mmss(c[0])} {c[1]}" for c in chapters] + [""]
+    lines += [
+        "■ 表示している地震",
+        f"・北緯{bx[2]:.1f}〜{bx[3]:.1f}度・東経{bx[0]:.1f}〜{bx[1]:.1f}度の範囲で起きた、マグニチュード{mm}以上の地震をすべて表示しています。",
+        "・気象庁が余震と決めたものだけではなく、範囲の中で起きた別の地震も含みます。",
+        "・古い年代は観測網が今と違うため、小さな地震の記録が少なくなっています。",
+        "・1984年ごろまでの地震には、最大震度が数字で記録されていないものがあり、「記録なし」と表示しています。",
+        "",
+        "■ 出典",
+        f"・気象庁「震源データ」（地震月報(カタログ編)） {HYPO_URL}",
+        f"・気象庁「日本付近で発生した主な被害地震」 {HIGAI_URL} ・ {HIGAI2_URL}",
+        "　上の気象庁のデータを加工して作成しました。",
+        "・地図：Natural Earth（パブリックドメイン）",
+        "",
+        "■ ご注意",
+        "・地震の予測や、防災の判断に使うためのものではありません。最新の情報は気象庁の発表をご確認ください。",
+        "",
+        "読み上げ：Google Cloud Text-to-Speech ／ BGM：オリジナル",
+        "",
+        f"#{ep['short'].replace('・', '')} #地震 #余震",
+    ]
+    tags = [ep["short"], ep["name"].split("（")[0], "余震", "地震", "気象庁", "震源", "地図", f"{y}年"]
+    return {"id": ep["id"], "title": title[:100], "description": "\n".join(lines)[:4900], "tags": list(dict.fromkeys(tags)),
             "video": "video.mp4", "thumbnail": "thumb.jpg", "quakes": n, "pauses": len(pauses)}
 
 
