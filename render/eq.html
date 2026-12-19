@@ -3,7 +3,7 @@
 html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:"Noto Sans CJK JP",sans-serif}
 svg#map{position:absolute;left:30px;top:20px}
 .panel{position:absolute;left:1120px;top:60px;width:740px}
-.year{font-size:190px;font-weight:900;line-height:1;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.year{white-space:nowrap;font-size:190px;font-weight:900;line-height:1;letter-spacing:.02em;font-variant-numeric:tabular-nums}
 .cnt{font-size:40px;color:var(--sub);margin-top:14px}.cnt b{color:var(--ink);font-size:56px;font-variant-numeric:tabular-nums}
 .cards{margin-top:34px;display:flex;flex-direction:column;gap:14px}
 .card{background:#182030;border-left:8px solid var(--hot);padding:14px 22px;font-size:34px;font-weight:700;opacity:0}
@@ -34,7 +34,7 @@ function setData(d){D=d;
     for(const p of ps)for(const g of p)el("path",{d:"M"+g.map(([a,b])=>px(a,b).map(v=>v.toFixed(1)).join(",")).join("L")+"Z",fill:"#263040",stroke:"#3a4658","stroke-width":1},$("map"));}
   const gd=el("g",{},$("map"));
   for(const e of d.eq){const [x,y]=px(e.lon,e.lat);dots.push({e,c:el("circle",{cx:x,cy:y,r:0,fill:"#ff5a36"},gd),ring:e.big?el("circle",{cx:x,cy:y,r:0,fill:"none",stroke:"#ffb347","stroke-width":3},gd):null});}
-  if(d.text.month)$("year").style.fontSize="132px";
+  if(d.text.month)$("year").style.fontSize="120px";
   $("leg").innerHTML=d.text.legend; $("cl").textContent=d.text.count_label; $("src").textContent=d.text.src;
   $("title").innerHTML=d.text.title_html;
   // 1か月ごとのときは、大地震の月だけが飛び出さないよう平方根で高さを決める
