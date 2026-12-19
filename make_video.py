@@ -90,7 +90,7 @@ def match_names(eq, readings):
 def pick_pauses(ep, eq):
     """止める場面を選ぶ。名前のある地震は必ず。ほかは震度・被害・規模の大きい順に、
     すでに選んだ地震から3日以内のもの(同じ地震の余震など)は除いて max_pauses まで。"""
-    gap = (30 if ep["kind"] in ("pref", "section") else 3) / 365  # 年の単位で3日(100年・25年の回は30日)
+    gap = (30 if ep["kind"] == "pref" else 3) / 365  # 年の単位で3日(100年の回は30日)
     if ep["kind"] == "overview":
         cand = [e for e in eq if e["m"] >= 8.0 or e["shindo"] == "7" or e["dmg"] in ("6", "7") or e.get("jname")]
     elif ep["kind"] == "aftershock":
@@ -101,17 +101,13 @@ def pick_pauses(ep, eq):
         gap = 3  # 1年の回は日の単位
         cand = [e for e in eq if e.get("jname") or e["m"] >= 6.5 or e["shindo"] in ("7", "D", "6", "C", "B")
                 or e["dmg"] in ("3", "4", "5", "6", "7")]
-    elif ep["kind"] == "section":
-        cand = [e for e in eq if e.get("jname") or e["m"] >= 6.0 or e["shindo"] in SH_RANK]
-        if len(cand) < 4:  # 大きな地震の少ない断面は、M5以上の大きい順に足す
-            cand += sorted((e for e in eq if e["m"] >= 5.0 and e not in cand), key=lambda e: -e["m"])[:4 - len(cand)]
     else:
         cand = [e for e in eq if e.get("jname") or e["m"] >= 7.0 or e["shindo"] in ("7", "D", "6", "C")
                 or e["dmg"] in ("4", "5", "6", "7")]
 
     def score(e):
         dmg = int(e["dmg"]) if e["dmg"].isdigit() else 0
-        if ep["kind"] in ("pref", "section"):  # 100年・25年の回は、震度の記録のない古い大地震も残るよう、被害と規模を先に見る
+        if ep["kind"] == "pref":  # 100年の回は、震度の記録のない古い大地震も残るよう、被害と規模を先に見る
             return (1 if e.get("jname") else 0, e["m"], SH_RANK.get(e["shindo"], 0), dmg)
         return (1 if e.get("jname") else 0, SH_RANK.get(e["shindo"], 0), dmg, e["m"])
 
@@ -147,12 +143,6 @@ def texts(ep, n):
                  f"マグニチュード{mm}以上の地震を、気象庁のデータで見ていきます。")
         outro = f"本震のあとの{ep['after']}日間に、震源の近くで起きたマグニチュード{mm}以上の地震は、{n}回でした。"
         return intro, outro
-    if ep["kind"] == "section":
-        intro = (f"日本の地下を、{ep['how']}切った断面です。{ep['where']}。{s}年から、{e}年まで。"
-                 f"線から左右{ep['sec']['half_km']}キロメートル以内で起きた、マグニチュード{mm}以上の地震を、"
-                 "横から、深さで見ていきます。")
-        outro = f"{s}年から、{e}年までの{years}年間。この断面で起きた、マグニチュード{mm}以上の地震は、{n}回でした。"
-        return intro, outro
     if ep["kind"] == "year":
         intro = f"{s}年。日本とその周りで起きた、マグニチュード{mm}以上の地震を、1日ずつ、気象庁のデータで見ていきます。"
         outro = f"{s}年の1年間。日本とその周りで起きた、マグニチュード{mm}以上の地震は、{n}回でした。"
@@ -186,11 +176,6 @@ def build(ep, out, with_voice=True):
             e["y"] = (dt.datetime.fromisoformat(e["t"]) - t0).total_seconds() / 86400
         b, a = ep["before"], ep["after"]
         segs = [(-b, -1, 3.0), (-1, 0, 10.0), (0, 1, 60.0), (1, 7, 8.0), (7, a, 1.2)]
-    elif ep["kind"] == "section":
-        eq = [dict(e) for e in json.loads((DATA / "section" / f"{ep['id']}.json").read_text())]
-        for e in eq:
-            e["y"] = yfrac(e["t"])
-        segs = [(ep["start"], ep["end"] + 1, ep["sec_per_year"])]
     elif ep["kind"] == "year":
         # 時間の単位は「1月1日からの日数」
         t0 = dt.datetime(ep["start"], 1, 1)
@@ -248,16 +233,6 @@ def build(ep, out, with_voice=True):
     di = voice(intro_say, "intro", 9.0)
     clips.append((str(vo / "intro.wav"), 0.8))
     intro = round(0.8 + di + 0.8, 2)
-    explain = None
-    if ep["kind"] == "section":
-        # 題名のあとに、切り方の説明(地図の線 → 横から見た図)を入れる
-        l, r = section_ends(ep["sec"])
-        ex = (f"地図の線にそって、地面を切って、横から見ます。左が{l}、右が{r}。下に行くほど深くなります。"
-              "円の色は深さで、浅い地震は赤、深い地震は青です。")
-        de = voice(ex, "explain", 11.0)
-        clips.append((str(vo / "explain.wav"), intro + 0.3))
-        explain = [intro, round(intro + 0.3 + de + 1.2, 2)]
-        intro = explain[1]
     y0, y1 = segs[0][0], segs[-1][1]
 
     def base(y):
@@ -341,18 +316,6 @@ def build(ep, out, with_voice=True):
     if ep["kind"] == "year":
         y0d = dt.datetime(ep["start"], 1, 1) - dt.datetime(1970, 1, 1)
         text.update({"mode": "year", "main_ms": int(y0d.total_seconds() * 1000), "after": y1})
-    if ep["kind"] == "section":
-        sc = ep["sec"]
-        text.update({
-            "legend": f"円の大きさ = マグニチュード（M{mm}以上）　色 = 深さ",
-            "sqrt": True,
-            "src": f"出典：気象庁「震源データ」（地震月報(カタログ編)、{HYPO_URL}）を加工して作成。"
-                   f"線から左右{sc['half_km']}km以内、M{mm} 以上の地震をすべて表示。断面図は縦（深さ）と横の縮尺がちがいます。地図：Natural Earth",
-            "title_html": f"<h1 style=\"font-size:80px\">{ep['title_main']}</h1><p>{ep['label']}、線の近くのマグニチュード{mm}以上 {total} 回</p>"
-                          f"<p style=\"font-size:30px\">気象庁の震源データより</p>",
-            "outro_html": f"<h1 style=\"font-size:80px\">{ep['title_main']}</h1><p>{ep['label']}、M{mm}以上の地震は {total} 回</p>"
-                          f"<p style=\"font-size:30px\">出典：気象庁「震源データ」を加工して作成</p>",
-        })
     if ep["kind"] == "pref":
         bx = ep["view"]
         text.update({
@@ -381,40 +344,22 @@ def build(ep, out, with_voice=True):
             "outro_html": f"<h1>{ep['title_main']}</h1><p>本震のあとの{ep['after']}日間に M{mm}以上 {n_after:,} 回</p>"
                           f"<p style=\"font-size:30px\">出典：気象庁「震源データ」を加工して作成</p>",
         })
-    keep = ("t", "lat", "lon", "m", "sh", "big", "vt") + (("s", "d") if ep["kind"] == "section" else ())
+    keep = ("t", "lat", "lon", "m", "sh", "big", "vt")
     data = {
         "eq": [{**{k: e[k] for k in keep}, **({"name": e["jname"]} if e.get("jname") else {}),
                 **({"hold": e["hold"]} if e.get("hold") else {})} for e in eq],
-        "knots": knots, "length": length, "intro": intro, **({"explain": explain} if explain else {}), "end": ep.get("end", 0), "bins": bins, "total": n,
+        "knots": knots, "length": length, "intro": intro, "end": ep.get("end", 0), "bins": bins, "total": n,
         **({"view": ep["view"], "rbase": 2.6, "rmin": ep["min_m"]} if ep["kind"] == "aftershock" else {}),
         **({"view": ep["view"], "rbase": 3.4, "rmin": ep["min_m"], "focus": ep["pref"]} if ep["kind"] == "pref" else {}),
-        **(section_data(ep) if ep["kind"] == "section" else {}),
         "map": json.loads((DATA / "japan_map.json").read_text()), "text": text,
         "thumb_html": f"<h1>{ep['thumb']}</h1>"
-                      f"<p>M{mm}以上 {total}回</p><div class=\"s\">{ep['label']}・気象庁のデータを{'断面図' if ep['kind'] == 'section' else '地図'}に</div>",
+                      f"<p>M{mm}以上 {total}回</p><div class=\"s\">{ep['label']}・気象庁のデータを地図に</div>",
         **({"thumb_view": ep["view"], "thumb_rbase": 2.2, "thumb_rmin": ep["min_m"]} if ep["kind"] == "aftershock" else {}),
         **({"thumb_view": ep["view"], "thumb_rbase": 2.6, "thumb_rmin": ep["min_m"], "focus": ep["pref"]} if ep["kind"] == "pref" else {}),
     }
     (out / "data.json").write_text(json.dumps(data, ensure_ascii=False))
     (out / "clips.json").write_text(json.dumps(clips))
     return eq, pauses, chapters, unread
-
-
-def section_ends(sc):
-    """断面図の左と右の向き(東西の線は西→東、南北の線は南→北、北海道・沖縄は南東→北西)。"""
-    return {"北緯": ("西", "東"), "東経": ("南", "北")}.get(sc["label"][:2], ("南東", "北西"))
-
-
-def section_data(ep):
-    """断面の回の画面用: 線・幅・陸・深さの範囲と、小さい地図の範囲。"""
-    sc = ep["sec"]
-    (a0, a1), (b0, b1) = sc["a"], sc["b"]
-    pad = 1.2
-    ends = section_ends(sc)
-    return {"page": "section.html", "thumb_page": "section_thumb.html",
-            "sec": {**sc, "ends": ends,
-                    "view": [min(a0, b0) - pad, max(a0, b0) + pad, min(a1, b1) - pad, max(a1, b1) + pad]},
-            "rbase": 2.0, "rmin": ep["min_m"]}
 
 
 def meta(ep, eq, pauses, chapters):
@@ -425,12 +370,12 @@ def meta(ep, eq, pauses, chapters):
         if e.get("jname") and e["jname"] not in [x[1] for x in named]:
             named.append((e["t"][:10], e["jname"]))
     title = f"{ep['title_main']}｜{ep['label']} M{mm}以上 {n:,}回を地図で【気象庁データ】"
+    if ep["kind"] == "year":  # 名前の付いた地震のない年(新しい年)は、年を2回書かない
+        title = f"{ep['title_main']}｜M{mm}以上 {n:,}回を地図で【気象庁データ】"
     if ep["kind"] == "aftershock":
         return meta_aftershock(ep, eq, pauses, chapters)
     if ep["kind"] == "pref":
         return meta_pref(ep, eq, pauses, chapters)
-    if ep["kind"] == "section":
-        return meta_section(ep, eq, pauses, chapters)
     if ep["kind"] in ("decade", "year") and named:
         # 震災の名前で探す人に届くよう、名前の付いた地震を題名に入れる(震災の名前があるもの、最大震度、規模の順に3つまで)。
         # 「（〇〇大震災）」のあるものは、よく探される震災の名前の方を使う
@@ -491,59 +436,6 @@ def in_pref(name, lon, lat):
         if inside:
             return True
     return False
-
-
-def meta_section(ep, eq, pauses, chapters):
-    mm = f"{ep['min_m']:g}"
-    n = len(eq)
-    sc = ep["sec"]
-    named = []
-    for e in pauses:
-        if e.get("jname") and e["jname"] not in [x[1] for x in named]:
-            named.append((e["t"][:10], e["jname"]))
-    title = f"{ep['title_main']}｜{ep['label']} M{mm}以上 {n:,}回の震源を横から見る【気象庁データ】"
-    if len(title) > 100:
-        title = f"{ep['title_main']}｜M{mm}以上 {n:,}回の震源を横から見る【気象庁データ】"
-    (a0, a1), (b0, b1) = sc["a"], sc["b"]
-    deep = max(eq, key=lambda e: e["d"]) if eq else None
-    pl = "・".join(sc["places"]) if sc["places"] else sc["sea"]
-    lines = [
-        f"日本の地下を{ep['how']}切った断面です（{pl}）。",
-        f"{ep['label']}に、線から左右{sc['half_km']}km以内で起きたマグニチュード{mm}以上の地震 {n:,}回を、気象庁の震源データから、横から見た図（深さ）と地図に描きました。",
-        "円の大きさはマグニチュード、色は震源の深さです（浅い＝赤、深い＝青）。大きな地震や、気象庁が名前を付けた地震の場面で止めて、日時・マグニチュード・最大震度を読み上げます。",
-    ]
-    if deep:
-        lines.append(f"この断面でいちばん深かったのは、深さ{deep['d']:.0f}kmの地震です。")
-    lines.append("")
-    if len(chapters) >= 3:
-        lines += [f"{mmss(c[0])} {c[1]}" for c in chapters] + [""]
-    if named:
-        lines += ["■ 出てくる、名前の付いた地震（気象庁「日本付近で発生した主な被害地震」より）"]
-        lines += [f"・{d.replace('-', '/')} {nm}" for d, nm in named] + [""]
-    lines += [
-        "■ 表示している地震",
-        f"・北緯{a1:.1f}度・東経{a0:.1f}度から、北緯{b1:.1f}度・東経{b0:.1f}度までの線（長さ約{sc['length_km']:.0f}km）から、左右{sc['half_km']}km以内で起きた、マグニチュード{mm}以上の地震をすべて表示しています。",
-        "・断面図は、線の上に地震を並べて横から見たものです。縦（深さ）と横の縮尺はちがいます。",
-        "・断面図の上の帯は、線が陸の上を通るところです（地図データ：Natural Earth）。",
-        "・2000年より前は、小さな地震の記録の仕方が今と違うため、この回は2000年からにしています。",
-        "",
-        "■ 出典",
-        f"・気象庁「震源データ」（地震月報(カタログ編)） {HYPO_URL}",
-        f"・気象庁「日本付近で発生した主な被害地震」 {HIGAI_URL} ・ {HIGAI2_URL}",
-        "　上の気象庁のデータを加工して作成しました。",
-        "・地図：Natural Earth（パブリックドメイン）",
-        "",
-        "■ ご注意",
-        "・地震の予測や、防災の判断に使うためのものではありません。最新の情報は気象庁の発表をご確認ください。",
-        "",
-        "読み上げ：Google Cloud Text-to-Speech ／ BGM：オリジナル",
-        "",
-        "#地震 #断面 #震源",
-    ]
-    tags = ["地震", "断面", "震源", "震源の深さ", "日本の地下", "気象庁", "地図"] + sc["places"]
-    tags += [nm.split("（")[0] for _, nm in named][:6]
-    return {"id": ep["id"], "title": title[:100], "description": "\n".join(lines)[:4900], "tags": list(dict.fromkeys(tags)),
-            "video": "video.mp4", "thumbnail": "thumb.jpg", "quakes": n, "pauses": len(pauses)}
 
 
 def meta_pref(ep, eq, pauses, chapters):

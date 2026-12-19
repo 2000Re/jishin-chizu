@@ -5,8 +5,7 @@ kind:
   decade   … 10年ごと(1920年代〜2020年代)の M5以上。2020年代はデータのある年まで
   aftershock … 名前の付いた地震1つについて、本震の7日前〜90日後に震源の近くで起きた地震(aftershock.py が data/aftershock/ を作る)
   pref     … 都道府県ごと。その都道府県を真ん中にした地図の範囲で、1923〜2024年に起きた M5以上
-  section  … 断面。1本の線で日本を切り、線の近くで 2000〜2024年に起きた地震を横から(深さで)見る(section.py が data/section/ を作る)
-  year     … 1年ごと。気象庁の表で名前の付いた地震のある年の、日本とその周りの M5以上
+  year     … 1年ごと。日本とその周りの M5以上。気象庁の表で名前の付いた地震のある年と、2025年からの新しい年(毎年1本)
 """
 import math
 import datetime as dt
@@ -161,24 +160,6 @@ def pref(code):
             "label": "1923〜2024年"}
 
 
-def sections():
-    """断面の回。section.py の SECTIONS の順。"""
-    p = DATA / "section" / "index.json"
-    if not p.exists():
-        return []
-    out = []
-    for s in json.loads(p.read_text()):
-        where = "・".join(s["places"][:3]) + ("など" if len(s["places"]) > 3 else "") if s["places"] else s["sea"]
-        how = f"{s['label']}で" if "度" in s["label"] else s["label"]
-        out.append({"id": s["id"], "kind": "section", "sec": s, "start": 2000, "end": 2024,
-                    "min_m": s["min_m"], "big_m": 7.0, "sec_per_year": 10.0, "bins": "month", "max_pauses": 6,
-                    "where": where, "how": how,
-                    "title_main": f"日本の地下を{how}切ると（{where}）",
-                    "thumb": f"<span>{s['label']}</span>で切った<br>日本の地下",
-                    "label": "2000〜2024年"})
-    return out
-
-
 def year_ep(y):
     return {"id": f"year-{y}", "kind": "year", "start": y, "end": y, "min_m": 5.0, "big_m": 7.0,
             "bins": "day", "sec_per_day": 0.7, "max_pauses": 8,
@@ -201,7 +182,22 @@ def years():
         e = max(c, key=lambda e: e["m"])
         k = ("震災" in n["name"], e["shindo"] == "7", n["m"])
         best[y] = max(best.get(y, k), k)
-    return [year_ep(y) for y in sorted(best, key=lambda y: best[y], reverse=True)]
+    return [year_ep(y) for y in sorted(best, key=lambda y: best[y], reverse=True) if y <= FIXED_END]
+
+
+FIXED_END = 2024  # ここまでの年は、名前の付いた地震のある年だけ。これより後の年は毎年1本(new_years)
+
+
+def new_years():
+    """気象庁が新しい年の震源データを出したら、その年の回を1本ずつ足す(2025年から)。
+    データが12月まで入っている年だけ(途中までの年は出さない)。"""
+    q = json.loads((DATA / "quakes_m5.json").read_text())
+    months = {}
+    for e in q:
+        y = int(e["t"][:4])
+        if y > FIXED_END:
+            months.setdefault(y, set()).add(int(e["t"][5:7]))
+    return [year_ep(y) for y in sorted(months) if 12 in months[y]]
 
 
 def all_episodes():
@@ -210,13 +206,11 @@ def all_episodes():
     for o in ORDER:
         out.append(overview() if o == "overview" else decade(o, end))
     out += aftershocks() + [pref(c) for c in PREF_ORDER]
-    # 都道府県のあとは、断面と1年ごとの回を交互に(節目の日のある1年ごとの回は、その期間に出る)
-    sec, yr = sections(), [e for e in years() if e["id"] not in ANNIV]
-    yr_anniv = [e for e in years() if e["id"] in ANNIV]
-    mix = []
-    for i in range(max(len(sec), len(yr))):
-        mix += sec[i:i + 1] + yr[i:i + 1]
-    return out + mix + yr_anniv
+    # 都道府県のあとは1年ごとの回(節目の日のある回は、その期間に出る)
+    yr = years()
+    out += [e for e in yr if e["id"] not in ANNIV] + [e for e in yr if e["id"] in ANNIV]
+    # 新しい年の回は、データが出たら次の投稿で出す(いちばん前に置く)
+    return new_years() + out
 
 
 def get(ep_id):
