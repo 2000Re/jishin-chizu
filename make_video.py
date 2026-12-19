@@ -248,6 +248,16 @@ def build(ep, out, with_voice=True):
     di = voice(intro_say, "intro", 9.0)
     clips.append((str(vo / "intro.wav"), 0.8))
     intro = round(0.8 + di + 0.8, 2)
+    explain = None
+    if ep["kind"] == "section":
+        # 題名のあとに、切り方の説明(地図の線 → 横から見た図)を入れる
+        l, r = section_ends(ep["sec"])
+        ex = (f"地図の線にそって、地面を切って、横から見ます。左が{l}、右が{r}。下に行くほど深くなります。"
+              "円の色は深さで、浅い地震は赤、深い地震は青です。")
+        de = voice(ex, "explain", 11.0)
+        clips.append((str(vo / "explain.wav"), intro + 0.3))
+        explain = [intro, round(intro + 0.3 + de + 1.2, 2)]
+        intro = explain[1]
     y0, y1 = segs[0][0], segs[-1][1]
 
     def base(y):
@@ -334,7 +344,7 @@ def build(ep, out, with_voice=True):
     if ep["kind"] == "section":
         sc = ep["sec"]
         text.update({
-            "legend": f"円の大きさ = マグニチュード（M{mm}以上）",
+            "legend": f"円の大きさ = マグニチュード（M{mm}以上）　色 = 深さ",
             "sqrt": True,
             "src": f"出典：気象庁「震源データ」（地震月報(カタログ編)、{HYPO_URL}）を加工して作成。"
                    f"線から左右{sc['half_km']}km以内、M{mm} 以上の地震をすべて表示。断面図は縦（深さ）と横の縮尺がちがいます。地図：Natural Earth",
@@ -375,7 +385,7 @@ def build(ep, out, with_voice=True):
     data = {
         "eq": [{**{k: e[k] for k in keep}, **({"name": e["jname"]} if e.get("jname") else {}),
                 **({"hold": e["hold"]} if e.get("hold") else {})} for e in eq],
-        "knots": knots, "length": length, "intro": intro, "end": ep.get("end", 0), "bins": bins, "total": n,
+        "knots": knots, "length": length, "intro": intro, **({"explain": explain} if explain else {}), "end": ep.get("end", 0), "bins": bins, "total": n,
         **({"view": ep["view"], "rbase": 2.6, "rmin": ep["min_m"]} if ep["kind"] == "aftershock" else {}),
         **({"view": ep["view"], "rbase": 3.4, "rmin": ep["min_m"], "focus": ep["pref"]} if ep["kind"] == "pref" else {}),
         **(section_data(ep) if ep["kind"] == "section" else {}),
@@ -390,12 +400,17 @@ def build(ep, out, with_voice=True):
     return eq, pauses, chapters, unread
 
 
+def section_ends(sc):
+    """断面図の左と右の向き(東西の線は西→東、南北の線は南→北、北海道・沖縄は南東→北西)。"""
+    return {"北緯": ("西", "東"), "東経": ("南", "北")}.get(sc["label"][:2], ("南東", "北西"))
+
+
 def section_data(ep):
     """断面の回の画面用: 線・幅・陸・深さの範囲と、小さい地図の範囲。"""
     sc = ep["sec"]
     (a0, a1), (b0, b1) = sc["a"], sc["b"]
     pad = 1.2
-    ends = {"北緯": ("西", "東"), "東経": ("南", "北")}.get(sc["label"][:2], ("南東", "北西"))
+    ends = section_ends(sc)
     return {"page": "section.html", "thumb_page": "section_thumb.html",
             "sec": {**sc, "ends": ends,
                     "view": [min(a0, b0) - pad, max(a0, b0) + pad, min(a1, b1) - pad, max(a1, b1) + pad]},
@@ -495,7 +510,7 @@ def meta_section(ep, eq, pauses, chapters):
     lines = [
         f"日本の地下を{ep['how']}切った断面です（{pl}）。",
         f"{ep['label']}に、線から左右{sc['half_km']}km以内で起きたマグニチュード{mm}以上の地震 {n:,}回を、気象庁の震源データから、横から見た図（深さ）と地図に描きました。",
-        "円の大きさはマグニチュードです。大きな地震や、気象庁が名前を付けた地震の場面で止めて、日時・マグニチュード・最大震度を読み上げます。",
+        "円の大きさはマグニチュード、色は震源の深さです（浅い＝赤、深い＝青）。大きな地震や、気象庁が名前を付けた地震の場面で止めて、日時・マグニチュード・最大震度を読み上げます。",
     ]
     if deep:
         lines.append(f"この断面でいちばん深かったのは、深さ{deep['d']:.0f}kmの地震です。")

@@ -13,9 +13,12 @@ const NS="http://www.w3.org/2000/svg";
 const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
 function draw(d){const c=d.sec,s=document.getElementById("m"),X0=30,X1=1250,Y0=372,Y1=708;
   const sx=v=>X0+v/c.length_km*(X1-X0),sy=z=>Y0+z/c.depth_max*(Y1-Y0),R=m=>1.7*Math.pow(1.8,m-d.rmin);
-  for(const [a,b] of c.land)el("rect",{x:sx(a),y:Y0-12,width:Math.max(2,sx(b)-sx(a)),height:10,fill:"#5a6f8f"},s);
   el("line",{x1:X0,x2:X1,y1:Y0,y2:Y0,stroke:"#4a586c","stroke-width":2},s);
-  for(const e of d.eq)el("circle",{cx:sx(e.s),cy:sy(e.d),r:R(e.m),fill:"#ff5a36",opacity:e.big?0.9:0.5},s);
+  const ST=[[0,[255,74,58]],[30,[255,150,56]],[70,[255,214,74]],[150,[110,214,132]],[300,[70,182,255]],[500,[120,128,255]]];
+  const dcol=z=>{for(let i=1;i<ST.length;i++){const [a,ca]=ST[i-1],[b,cb]=ST[i];if(z<=b){const q=Math.max(0,(z-a)/(b-a));return `rgb(${ca.map((v,j)=>Math.round(v+(cb[j]-v)*q)).join(",")})`;}}return "rgb(120,128,255)";};
+  el("rect",{x:X0,y:Y0-12,width:X1-X0,height:12,fill:"#2c5f8e"},s);
+  for(const [a,b] of c.land)el("rect",{x:sx(a),y:Y0-12,width:Math.max(2,sx(b)-sx(a)),height:12,fill:"#9a7650"},s);
+  for(const e of d.eq)el("circle",{cx:sx(e.s),cy:sy(e.d),r:R(e.m),fill:dcol(e.d),opacity:e.big?0.95:0.6},s);
   document.getElementById("t").innerHTML=d.thumb_html;
 }
 </script></body></html>
