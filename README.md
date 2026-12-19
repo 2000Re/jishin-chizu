@@ -105,7 +105,7 @@ python3 get_youtube_refresh_token.py client_secret_xxx.json
 | Secret | `YT_CHANNEL_ID` | 手順2で出たチャンネル ID（違うチャンネルに上げないための確認） |
 | Secret | `GOOGLE_TTS_API_KEY` | 手順1-5の API キー |
 | Variable | `AUTO_POST` | `true` で定期投稿を動かす |
-| Variable | `MIN_HOURS` | 前の公開から何時間あけるか（なければ20） |
+| Variable | `MIN_HOURS` | 前の公開から何時間あけるか（なければ20）。3日おきなら `70` |
 
 ### 4. 試す
 
@@ -120,6 +120,7 @@ python3 get_youtube_refresh_token.py client_secret_xxx.json
 - 起動の中身：`POST https://api.github.com/repos/2000Re/jishin-chizu/actions/workflows/post.yml/dispatches`、本文は `{"ref":"main","inputs":{"scheduled":"true"}}`。
 - ヘッダーには、このリポジトリの Actions だけを動かせる GitHub のトークン（Fine-grained、Actions: Read and write）を入れます。
 - `AUTO_POST` が `true` のときだけ動き、公開で投稿します。
+- 今の設定：毎日 日本時間 17:07 に起動し、`MIN_HOURS=70` で3日おきに投稿します（動画づくりに50分ほどかかるので、公開は18時ごろ）。起動した日がまだ3日たっていなければ、何もせずに終わります。失敗した日は、次の日の起動でやり直します。
 
 ## 困ったとき（Issue で知らせます）
 
