@@ -46,6 +46,9 @@
 | `next_episode.py` | 次に出す回を選ぶ |
 | `get_youtube_refresh_token.py` | リフレッシュトークンを取る（ローカルPCで一度だけ） |
 | `.github/workflows/post.yml` | 動画を作って投稿する |
+| `stats.py` | 公開した回の再生数・高評価数・コメント数と登録者数を `stats.json`・`stats.md` に記録する（コメントは数だけ） |
+| `watchdog.py` | 投稿が100時間以上止まっていないかを見る（止まっていれば `post-stalled` の Issue） |
+| `.github/workflows/daily-check.yml` | 毎日 3:23（日本時間）に `watchdog.py` と `stats.py` を動かす |
 | `.github/workflows/fetch-data.yml` | 毎月9日に気象庁のデータを取り直す |
 
 ## 手元で動かす
@@ -128,4 +131,5 @@ python3 get_youtube_refresh_token.py client_secret_xxx.json
 |---|---|---|
 | `post-failure` | 投稿が失敗した | Actions のログを見る |
 | `token-invalid` | リフレッシュトークンが切れた | 手順2でトークンを取り直し、`YT_REFRESH_TOKEN` を入れ替える |
+| `post-stalled` | 100時間以上投稿がない（cron-job.org が止まった、トークンが切れたなど） | cron-job.org の履歴と、ヘッダーのトークンの期限を見る |
 | `none-left` | 出せる回がなくなった | 新しいシリーズを足すか、`AUTO_POST` を `false` にする |
