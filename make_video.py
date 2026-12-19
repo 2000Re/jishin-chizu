@@ -16,6 +16,7 @@ import base64
 import datetime as dt
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.request
@@ -241,6 +242,20 @@ def meta(ep, eq, pauses, chapters):
         if e.get("jname") and e["jname"] not in [x[1] for x in named]:
             named.append((e["t"][:10], e["jname"]))
     title = f"{ep['title_main']}｜{ep['label']} M{mm}以上 {n:,}回を地図で【気象庁データ】"
+    if ep["kind"] == "decade" and named:
+        # 震災の名前で探す人に届くよう、名前の付いた地震を題名に入れる(震災の名前があるもの、最大震度、規模の順に3つまで)。
+        # 「（〇〇大震災）」のあるものは、よく探される震災の名前の方を使う
+        def short(nm):
+            m = re.search(r"（(.+?)）", nm)
+            return m[1] if m else nm
+        big = sorted({e["jname"]: e for e in pauses if e.get("jname")}.values(), key=lambda e: ("震災" in e["jname"], SH_RANK.get(e["shindo"], 0), e["m"]), reverse=True)
+        names = [short(e["jname"]) for e in big]
+        for k in range(min(3, len(names)), 0, -1):
+            head = "、".join(names[:k]) + ("など" if len(names) > k else "")
+            t = f"{ep['title_main']}｜{head} M{mm}以上 {n:,}回を地図で【気象庁データ】"
+            if len(t) <= 100:
+                title = t
+                break
     lines = [
         f"{ep['label']}に、日本とその周りで起きたマグニチュード{mm}以上の地震 {n:,}回を、気象庁の震源データから地図に描きました。",
         "円の大きさはマグニチュードです。大きな被害のあった地震や、気象庁が名前を付けた地震の場面で止めて、日時・マグニチュード・最大震度を読み上げます。",
