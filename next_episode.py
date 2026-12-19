@@ -53,9 +53,10 @@ def choose(done, today):
         if st is None:
             regular.append(i)
         elif st == "window":
-            window.append(i)
+            window.append((day, i))
         else:
             waiting.append((i, day))
+    window = [i for _, i in sorted(window)]  # 期間が重なったときは、節目の日が近い回から
     pick = (window or regular or [None])[0]
     return pick, waiting, len(eps)
 

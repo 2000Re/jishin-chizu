@@ -4,7 +4,9 @@ kind:
   overview … 1923〜2024年の M6以上(サンプルとして作ったもの)
   decade   … 10年ごと(1920年代〜2020年代)の M5以上。2020年代はデータのある年まで
   aftershock … 名前の付いた地震1つについて、本震の7日前〜90日後に震源の近くで起きた地震(aftershock.py が data/aftershock/ を作る)
+  pref     … 都道府県ごと。その都道府県を真ん中にした地図の範囲で、1923〜2024年に起きた M5以上
 """
+import math
 import datetime as dt
 import re
 import json
@@ -42,6 +44,12 @@ ANNIV = {
     "decade-1990": ("01-17", "阪神・淡路大震災"),
     "decade-2010": ("03-11", "東日本大震災"),
     "decade-1920": ("09-01", "関東大震災"),
+    "pref-43": ("04-14", "熊本地震"),
+    "pref-05": ("05-26", "日本海中部地震"),
+    "pref-04": ("06-12", "1978年6月12日 宮城県沖 M7.4"),
+    "pref-15": ("06-16", "新潟地震"),
+    "pref-27": ("06-18", "2018年6月18日 大阪府北部 M6.1"),
+    "pref-01": ("07-12", "北海道南西沖地震"),
 }
 WINDOW_DAYS = 4
 
@@ -76,12 +84,76 @@ def aftershocks():
     return [aftershock(s) for s in idx]
 
 
+# 都道府県(全国地方公共団体コードの順)。地図の都道府県の名前(data/japan_map.json の name_ja)と同じ
+PREFS = ["北海道", "青森県", "岩手県", "宮城県", "秋田県", "山形県", "福島県", "茨城県", "栃木県", "群馬県",
+         "埼玉県", "千葉県", "東京都", "神奈川県", "新潟県", "富山県", "石川県", "福井県", "山梨県", "長野県",
+         "岐阜県", "静岡県", "愛知県", "三重県", "滋賀県", "京都府", "大阪府", "兵庫県", "奈良県", "和歌山県",
+         "鳥取県", "島根県", "岡山県", "広島県", "山口県", "徳島県", "香川県", "愛媛県", "高知県", "福岡県",
+         "佐賀県", "長崎県", "熊本県", "大分県", "宮崎県", "鹿児島県", "沖縄県"]
+# 出す順(コード)。となりの県が続かないよう、地方を入れかえながら並べる
+PREF_ORDER = [13, 27, 4, 43, 1, 28, 15, 22, 7, 17, 40, 14, 3, 23, 46, 31, 12, 26, 2, 44, 20, 8, 34, 47,
+              6, 24, 39, 10, 30, 42, 5, 18, 38, 11, 25, 32, 9, 33, 21, 45, 16, 29, 36, 19, 35, 41, 37]
+
+
+def pref_view(name):
+    """その都道府県を真ん中にした地図の範囲 [経度0, 経度1, 緯度0, 緯度1]。
+    東京都は本州の部分(島は遠すぎるので入れない)を真ん中にする。画面の縦横(1080:900)に合わせる。"""
+    feats = json.loads((DATA / "japan_map.json").read_text())["features"]
+    g = next(f["geometry"] for f in feats if f["properties"]["name_ja"] == name)
+    polys = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
+    if name == "東京都":
+        polys = [p for p in polys if p[0][0][1] > 35]
+    pts = [x for p in polys for x in p[0]]
+    a, b = min(x[0] for x in pts), max(x[0] for x in pts)
+    c, d = min(x[1] for x in pts), max(x[1] for x in pts)
+    cx, cy = (a + b) / 2, (c + d) / 2
+    k = math.cos(math.radians(cy))
+    h = max((d - c) / 2 + 0.8, 1.3)
+    w = max((b - a) / 2 * k + 0.8, 1.3)
+    v = [cx - w / k, cx + w / k, cy - h, cy + h]
+    # 名前の付いた M8.5以上の地震の震央が、地図の外のすぐ近く(1度以内)にあるときは、入るように広げる
+    # (福島県・茨城県の回に、東北地方太平洋沖地震の震央を入れるため)
+    for lon, lat in big_named():
+        if v[0] - 1 <= lon <= v[1] + 1 and v[2] - 1 <= lat <= v[3] + 1:
+            v = [min(v[0], lon - 0.3), max(v[1], lon + 0.3), min(v[2], lat - 0.3), max(v[3], lat + 0.3)]
+    cx, cy = (v[0] + v[1]) / 2, (v[2] + v[3]) / 2
+    w, h = (v[1] - v[0]) / 2 * k, (v[3] - v[2]) / 2
+    if w / h < 1.2:
+        w = h * 1.2
+    else:
+        h = w / 1.2
+    return [round(cx - w / k, 2), round(cx + w / k, 2), round(cy - h, 2), round(cy + h, 2)]
+
+
+def big_named():
+    """気象庁の表で名前の付いた M8.5以上の地震の震央(震源データで、その日のいちばん大きい地震)。"""
+    q = json.loads((DATA / "quakes_m5.json").read_text())
+    out = []
+    for n in json.loads((DATA / "named.json").read_text()):
+        if n["m"] < 8.5:
+            continue
+        c = [e for e in q if n["date"] <= e["t"][:10] <= n["until"]]
+        if c:
+            e = max(c, key=lambda e: e["m"])
+            out.append((e["lon"], e["lat"]))
+    return out
+
+
+def pref(code):
+    name = PREFS[code - 1]
+    return {"id": f"pref-{code:02d}", "kind": "pref", "pref": name, "start": 1923, "end": 2024,
+            "view": pref_view(name), "min_m": 5.0, "big_m": 7.0, "sec_per_year": 2.5, "bins": "year",
+            "max_pauses": 8, "title_main": f"{name}とその周りの地震 およそ100年",
+            "thumb": f"<span style=\"font-size:{104 if len(name) <= 3 else 92}px\">{name}</span><br>とその周りの地震",
+            "label": "1923〜2024年"}
+
+
 def all_episodes():
     end = last_year()
     out = []
     for o in ORDER:
         out.append(overview() if o == "overview" else decade(o, end))
-    return out + aftershocks()
+    return out + aftershocks() + [pref(c) for c in PREF_ORDER]
 
 
 def get(ep_id):

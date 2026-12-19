@@ -19,8 +19,9 @@ function draw(d){
     const b=d.thumb_rbase,mn=d.thumb_rmin;rr=m=>b*Math.pow(1.8,m-mn);}
   const px=(lo,la)=>[OX+(lo-L0)*K*S,OY+(A1-la)*S];
   const s=document.getElementById("m");
-  for(const f of d.map.features){const ps=f.geometry.type==="Polygon"?[f.geometry.coordinates]:f.geometry.coordinates;
-    for(const p of ps)for(const g of p)el("path",{d:"M"+g.map(([a,b])=>px(a,b).map(v=>v.toFixed(1)).join(",")).join("L")+"Z",fill:"#263040",stroke:"#3a4658","stroke-width":1},s);}
+  const fs=d.map.features.filter(f=>f.properties.name_ja!==d.focus).concat(d.map.features.filter(f=>f.properties.name_ja===d.focus));
+  for(const f of fs){const ps=f.geometry.type==="Polygon"?[f.geometry.coordinates]:f.geometry.coordinates,on=f.properties.name_ja===d.focus;
+    for(const p of ps)for(const g of p)el("path",{d:"M"+g.map(([a,b])=>px(a,b).map(v=>v.toFixed(1)).join(",")).join("L")+"Z",fill:on?"#34496a":"#263040",stroke:on?"#9ec3ee":"#3a4658","stroke-width":on?2.5:1},s);}
   for(const e of d.eq){const [x,y]=px(e.lon,e.lat);el("circle",{cx:x,cy:y,r:rr(e.m),fill:"#ff5a36",opacity:e.big||e.m>=7?0.9:0.45},s);}
   document.getElementById("t").innerHTML=d.thumb_html;
 }

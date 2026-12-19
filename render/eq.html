@@ -36,15 +36,17 @@ function setView(v){[L0,L1,A0,A1]=v;K=Math.cos((A0+A1)/2*Math.PI/180);S=Math.min
 setView([L0,L1,A0,A1]);
 function setData(d){D=d;
   if(d.view){setView(d.view);const b=d.rbase,mn=d.rmin;R=m=>b*Math.pow(1.8,m-mn);}
-  for(const f of d.map.features){const ps=f.geometry.type==="Polygon"?[f.geometry.coordinates]:f.geometry.coordinates;
-    for(const p of ps)for(const g of p)el("path",{d:"M"+g.map(([a,b])=>px(a,b).map(v=>v.toFixed(1)).join(",")).join("L")+"Z",fill:"#263040",stroke:"#3a4658","stroke-width":1},$("map"));}
+  // 都道府県の回は、その都道府県を明るい色にして、上から縁取りを重ねる
+  const fs=d.map.features.filter(f=>f.properties.name_ja!==d.focus).concat(d.map.features.filter(f=>f.properties.name_ja===d.focus));
+  for(const f of fs){const ps=f.geometry.type==="Polygon"?[f.geometry.coordinates]:f.geometry.coordinates,on=f.properties.name_ja===d.focus;
+    for(const p of ps)for(const g of p)el("path",{d:"M"+g.map(([a,b])=>px(a,b).map(v=>v.toFixed(1)).join(",")).join("L")+"Z",fill:on?"#34496a":"#263040",stroke:on?"#9ec3ee":"#3a4658","stroke-width":on?2.5:1},$("map"));}
   const gd=el("g",{},$("map"));
   for(const e of d.eq){const [x,y]=px(e.lon,e.lat);dots.push({e,c:el("circle",{cx:x,cy:y,r:0,fill:"#ff5a36"},gd),ring:e.big?el("circle",{cx:x,cy:y,r:0,fill:"none",stroke:"#ffb347","stroke-width":3},gd):null});}
   if(d.text.month)$("year").style.fontSize="120px";
   $("leg").innerHTML=d.text.legend; $("cl").textContent=d.text.count_label; $("src").textContent=d.text.src;
   $("title").innerHTML=d.text.title_html;
   // 1か月ごとのときは、大地震の月だけが飛び出さないよう平方根で高さを決める
-  const sq=d.text.month||d.text.mode==="days", hv=n=>sq?Math.sqrt(n):n;
+  const sq=d.text.month||d.text.sqrt||d.text.mode==="days", hv=n=>sq?Math.sqrt(n):n;
   const w=740/d.bins.length, mx=Math.max(1,...d.bins.map(b=>hv(b.n))), k=190/mx;
   for(let i=0;i<d.bins.length;i++){const b=d.bins[i];bars.push({b,r:el("rect",{x:i*w,y:200-hv(b.n)*k,width:Math.max(1,w-1.5),height:hv(b.n)*k,fill:"#ff5a36",opacity:0},$("bars"))});}
 }
