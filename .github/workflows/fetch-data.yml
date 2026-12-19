@@ -1,0 +1,35 @@
+name: fetch-data
+
+# 気象庁の震源データと「主な被害地震」の表を取り直して data/ を更新する(月1回)。
+# 取ったファイルは Actions のキャッシュに置き、次からは新しいものだけを取る(配信元に負荷をかけない)
+on:
+  schedule:
+    - cron: "41 2 9 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: cache
+          key: jma-${{ github.run_id }}
+          restore-keys: jma-
+      - run: python jma.py --refresh-latest
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then echo "変更なし"; exit 0; fi
+          git commit -m "Update JMA data"
+          git push

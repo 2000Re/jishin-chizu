@@ -1,0 +1,66 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>
+:root{--bg:#0e131c;--land:#263040;--edge:#3a4658;--ink:#e9edf2;--sub:#8e99a8;--hot:#ff5a36;--warm:#ffb347}
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:"Noto Sans CJK JP",sans-serif}
+svg#map{position:absolute;left:30px;top:20px}
+.panel{position:absolute;left:1120px;top:60px;width:740px}
+.year{font-size:190px;font-weight:900;line-height:1;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.cnt{font-size:40px;color:var(--sub);margin-top:14px}.cnt b{color:var(--ink);font-size:56px;font-variant-numeric:tabular-nums}
+.cards{margin-top:34px;display:flex;flex-direction:column;gap:14px}
+.card{background:#182030;border-left:8px solid var(--hot);padding:14px 22px;font-size:34px;font-weight:700;opacity:0}
+.card .nm{font-size:30px;color:#ffb347;margin-bottom:2px}
+.card small{display:block;font-size:26px;color:var(--sub);font-weight:500}
+svg#bars{position:absolute;left:1120px;top:790px}
+.src{position:absolute;left:40px;right:40px;bottom:22px;font-size:20px;color:var(--sub)}
+.title{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--bg);text-align:center}
+.title h1{font-size:96px;margin:0}.title p{font-size:40px;color:var(--sub);margin:18px 0 0}
+.leg{position:absolute;left:60px;top:40px;font-size:26px;color:var(--sub);line-height:1.6}
+</style></head><body>
+<svg id="map" width="1080" height="900"></svg>
+<div class="leg" id="leg"></div>
+<div class="panel"><div class="year" id="year"></div><div class="cnt"><span id="cl"></span> 累計 <b id="n">0</b> 回</div><div class="cards" id="cards"></div></div>
+<svg id="bars" width="740" height="200"></svg>
+<div class="src" id="src"></div>
+<div class="title" id="title"></div>
+<script>
+// 画面を描く。make_video.py が作る data.json を setData() に渡し、render(t) で t 秒目の画面にする
+let D, dots=[], bars=[];
+const NS="http://www.w3.org/2000/svg", $=id=>document.getElementById(id);
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
+const L0=122,L1=150,A0=23,A1=47,K=Math.cos(35*Math.PI/180),S=Math.min(1080/((L1-L0)*K),900/(A1-A0));
+const OX=(1080-(L1-L0)*K*S)/2, px=(lo,la)=>[OX+(lo-L0)*K*S,(A1-la)*S];
+const R=m=>4*Math.pow(1.9,m-6);
+function setData(d){D=d;
+  for(const f of d.map.features){const ps=f.geometry.type==="Polygon"?[f.geometry.coordinates]:f.geometry.coordinates;
+    for(const p of ps)for(const g of p)el("path",{d:"M"+g.map(([a,b])=>px(a,b).map(v=>v.toFixed(1)).join(",")).join("L")+"Z",fill:"#263040",stroke:"#3a4658","stroke-width":1},$("map"));}
+  const gd=el("g",{},$("map"));
+  for(const e of d.eq){const [x,y]=px(e.lon,e.lat);dots.push({e,c:el("circle",{cx:x,cy:y,r:0,fill:"#ff5a36"},gd),ring:e.big?el("circle",{cx:x,cy:y,r:0,fill:"none",stroke:"#ffb347","stroke-width":3},gd):null});}
+  if(d.text.month)$("year").style.fontSize="132px";
+  $("leg").innerHTML=d.text.legend; $("cl").textContent=d.text.count_label; $("src").textContent=d.text.src;
+  $("title").innerHTML=d.text.title_html;
+  // 1か月ごとのときは、大地震の月だけが飛び出さないよう平方根で高さを決める
+  const sq=d.text.month, hv=n=>sq?Math.sqrt(n):n;
+  const w=740/d.bins.length, mx=Math.max(1,...d.bins.map(b=>hv(b.n))), k=190/mx;
+  for(let i=0;i<d.bins.length;i++){const b=d.bins[i];bars.push({b,r:el("rect",{x:i*w,y:200-hv(b.n)*k,width:Math.max(1,w-1.5),height:hv(b.n)*k,fill:"#ff5a36",opacity:0},$("bars"))});}
+}
+const clamp=x=>Math.max(0,Math.min(1,x));
+function yearAt(t){const k=D.knots;if(t<=k[0][0])return k[0][1];for(let i=1;i<k.length;i++){const [a,ya]=k[i-1],[b,yb]=k[i];if(t<=b)return b>a?ya+(t-a)/(b-a)*(yb-ya):yb;}return k[k.length-1][1];}
+function render(t){
+  $("title").style.opacity=t<D.intro-0.6?1:clamp((D.intro-t)/0.6);
+  const end=D.knots[D.knots.length-1][0];
+  if(t>end+1){$("title").style.opacity=clamp((t-end-1)/0.8);$("title").innerHTML=D.text.outro_html;}
+  const y=Math.min(yearAt(t),D.end+0.9999);
+  $("year").textContent=Math.floor(y)+"年"+(D.text.month?" "+(Math.floor((y%1)*12)+1)+"月":"");
+  let n=0;const recent=[];
+  for(const {e,c,ring} of dots){const a=t-e.vt;
+    if(a<0){c.setAttribute("r",0);if(ring)ring.setAttribute("r",0);continue;}
+    n++;const r=R(e.m),k=clamp(a/0.25),hold=e.hold&&t<=e.hold,aa=e.hold&&t>e.hold?t-e.hold:a;
+    c.setAttribute("r",r*k);c.setAttribute("fill",hold||aa<1.5?"#ff5a36":"#c9733f");c.setAttribute("opacity",hold||aa<1.5?0.95:Math.max(0.16,0.95-(aa-1.5)*0.4));
+    if(ring){const q=hold?(a%1.6)/1.6:clamp(a/1.6);ring.setAttribute("r",r+q*60);ring.setAttribute("opacity",hold||a<1.6?1-q:0);}
+    if(e.big||e.hold)recent.push(e);}
+  $("n").textContent=n.toLocaleString();
+  for(const {b,r} of bars)r.setAttribute("opacity",t>=b.b?0.85:t>=b.a?0.5:0);
+  const last=recent.slice(-3).reverse();
+  $("cards").innerHTML=last.map((e,i)=>{const [d,h]=e.t.split("T"),[Y,M,Dd]=d.split("-").map(Number);
+    return `<div class="card" style="opacity:${i?0.55:1}">${e.name?`<div class="nm">${e.name}</div>`:""}M${e.m.toFixed(1)}${"　最大震度"+(e.sh||"　記録なし")}<small>${Y}年${M}月${Dd}日 ${h}</small></div>`}).join("");
+}
+</script></body></html>

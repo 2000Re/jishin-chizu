@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:#0e131c;font-family:"Noto Sans CJK JP",sans-serif;color:#eef1f5}
+#icon,#banner{position:relative;overflow:hidden;background:radial-gradient(circle at 60% 45%,#1a2433,#0b1018 75%)}
+#icon{width:800px;height:800px}
+#banner{width:2048px;height:1152px}
+svg{position:absolute;left:0;top:0}
+.t{position:absolute;white-space:nowrap;text-align:center;left:0;right:0}
+</style></head><body>
+<div id="icon"></div><div id="banner"></div>
+<script>
+const NS="http://www.w3.org/2000/svg";
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
+const K=Math.cos(35*Math.PI/180);
+function drawMap(D,host,W,H,L0,L1,A0,A1,ox,oy,opt){
+  const s=el("svg",{width:W,height:H},null);host.appendChild(s);
+  const S=Math.min(W/((L1-L0)*K),H/(A1-A0))*opt.zoom;
+  const px=(lo,la)=>[ox+(lo-L0)*K*S,oy+(A1-la)*S];
+  for(const f of D.map.features){const ps=f.geometry.type==="Polygon"?[f.geometry.coordinates]:f.geometry.coordinates;
+    for(const p of ps)for(const g of p)el("path",{d:"M"+g.map(([a,b])=>px(a,b).map(v=>v.toFixed(1)).join(",")).join("L")+"Z",fill:opt.land,stroke:opt.stroke,"stroke-width":opt.sw},s);}
+  for(const e of D.eq){if(e.m<opt.minm)continue;const [x,y]=px(e.lon,e.lat);
+    el("circle",{cx:x,cy:y,r:opt.r*Math.pow(1.9,e.m-6),fill:"#ff5a36",opacity:opt.op},s);}
+  return {s,px,S};
+}
+function draw(D){
+  // icon
+  const ic=document.getElementById("icon");
+  const m=drawMap(D,ic,800,800,128.5,146.5,30,46,40,10,{zoom:1.0,land:"#2c3a4f",stroke:"#3f5068",sw:1.5,minm:7.3,r:4.5,op:0.5});
+  const [x,y]=m.px(142.86,38.10);
+  for(const [r,o,w] of [[60,0.95,10],[120,0.6,8],[185,0.32,6]])el("circle",{cx:x,cy:y,r,fill:"none",stroke:"#ffb347","stroke-width":w,opacity:o},m.s);
+  el("circle",{cx:x,cy:y,r:24,fill:"#ff5a36"},m.s);
+  // banner
+  const bn=document.getElementById("banner");
+  drawMap(D,bn,2048,1152,122,150,23,47,1000,-60,{zoom:1.12,land:"#1f2a3a",stroke:"#2e3c52",sw:1.2,minm:6.0,r:3.2,op:0.32});
+  const g=document.createElement("div");g.style.cssText="position:absolute;left:0;right:0;top:380px;height:400px;background:radial-gradient(ellipse 50% 50% at 50% 50%,rgba(11,16,24,.92),rgba(11,16,24,0) 100%)";bn.appendChild(g);
+  const t=document.createElement("div");t.className="t";t.style.top="430px";
+  t.innerHTML=`<div style="font-size:104px;font-weight:900;letter-spacing:6px;text-shadow:0 4px 24px #000">地図で見る<span style="color:#ff7a4a">日本の地震</span></div>
+  <div style="font-size:44px;font-weight:500;color:#c6cfdb;margin-top:18px;text-shadow:0 2px 12px #000">気象庁の震源データで、地震の記録を地図に描きます</div>`;
+  bn.appendChild(t);
+}
+</script></body></html>

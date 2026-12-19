@@ -1,0 +1,6 @@
+{
+  "name": "jishin-chizu",
+  "private": true,
+  "description": "動画の画面を描く(render/render.js, render/thumb.js)",
+  "dependencies": { "playwright": "1.63.0" }
+}
