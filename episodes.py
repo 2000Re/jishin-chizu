@@ -5,6 +5,8 @@ kind:
   decade   … 10年ごと(1920年代〜2020年代)の M5以上。2020年代はデータのある年まで
   aftershock … 名前の付いた地震1つについて、本震の7日前〜90日後に震源の近くで起きた地震(aftershock.py が data/aftershock/ を作る)
   pref     … 都道府県ごと。その都道府県を真ん中にした地図の範囲で、1923〜2024年に起きた M5以上
+  section  … 断面。1本の線で日本を切り、線の近くで 2000〜2024年に起きた地震を横から(深さで)見る(section.py が data/section/ を作る)
+  year     … 1年ごと。気象庁の表で名前の付いた地震のある年の、日本とその周りの M5以上
 """
 import math
 import datetime as dt
@@ -50,8 +52,18 @@ ANNIV = {
     "pref-15": ("06-16", "新潟地震"),
     "pref-27": ("06-18", "2018年6月18日 大阪府北部 M6.1"),
     "pref-01": ("07-12", "北海道南西沖地震"),
+    "year-2024": ("01-01", "能登半島地震"),
+    "year-1995": ("01-17", "阪神・淡路大震災"),
+    "year-2011": ("03-11", "東日本大震災"),
+    "year-2016": ("04-14", "熊本地震"),
+    "year-1923": ("09-01", "関東大震災"),
+    "year-2018": ("09-06", "北海道胆振東部地震"),
+    "year-2004": ("10-23", "新潟県中越地震"),
 }
 WINDOW_DAYS = 4
+# この日より前は、節目の日を見ない(その回は待つ)。1年ごとの回は、10年ごとの回(同じ震災の節目)と
+# 同じ年に続けて出さないよう、2027年9月から(最初の節目は 2027年9月6日の北海道胆振東部地震)
+ANNIV_FROM = {k: "2027-09-01" for k in ANNIV if k.startswith("year-")}
 
 
 def short_name(nm):
@@ -149,12 +161,62 @@ def pref(code):
             "label": "1923〜2024年"}
 
 
+def sections():
+    """断面の回。section.py の SECTIONS の順。"""
+    p = DATA / "section" / "index.json"
+    if not p.exists():
+        return []
+    out = []
+    for s in json.loads(p.read_text()):
+        where = "・".join(s["places"][:3]) + ("など" if len(s["places"]) > 3 else "") if s["places"] else s["sea"]
+        how = f"{s['label']}で" if "度" in s["label"] else s["label"]
+        out.append({"id": s["id"], "kind": "section", "sec": s, "start": 2000, "end": 2024,
+                    "min_m": s["min_m"], "big_m": 7.0, "sec_per_year": 10.0, "bins": "month", "max_pauses": 6,
+                    "where": where, "how": how,
+                    "title_main": f"日本の地下を{how}切ると（{where}）",
+                    "thumb": f"<span>{s['label']}</span>で切った<br>日本の地下",
+                    "label": "2000〜2024年"})
+    return out
+
+
+def year_ep(y):
+    return {"id": f"year-{y}", "kind": "year", "start": y, "end": y, "min_m": 5.0, "big_m": 7.0,
+            "bins": "day", "sec_per_day": 0.7, "max_pauses": 8,
+            "title_main": f"{y}年の日本の地震", "thumb": f"<span>{y}年</span>の<br>日本の地震", "label": f"{y}年"}
+
+
+def years():
+    """1年ごとの回。気象庁の表で名前の付いた地震(津波だけの行は除く)があり、震源データのある年。
+    震災の名前・最大震度7・規模の大きいものがある年から。"""
+    q = json.loads((DATA / "quakes_m5.json").read_text())
+    end = int(q[-1]["t"][:4])
+    best = {}
+    for n in json.loads((DATA / "named.json").read_text()):
+        y = int(n["date"][:4])
+        if y < 1923 or y > end or "津波" in n["name"]:
+            continue
+        c = [e for e in q if n["date"] <= e["t"][:10] <= n["until"]]
+        if not c:
+            continue
+        e = max(c, key=lambda e: e["m"])
+        k = ("震災" in n["name"], e["shindo"] == "7", n["m"])
+        best[y] = max(best.get(y, k), k)
+    return [year_ep(y) for y in sorted(best, key=lambda y: best[y], reverse=True)]
+
+
 def all_episodes():
     end = last_year()
     out = []
     for o in ORDER:
         out.append(overview() if o == "overview" else decade(o, end))
-    return out + aftershocks() + [pref(c) for c in PREF_ORDER]
+    out += aftershocks() + [pref(c) for c in PREF_ORDER]
+    # 都道府県のあとは、断面と1年ごとの回を交互に(節目の日のある1年ごとの回は、その期間に出る)
+    sec, yr = sections(), [e for e in years() if e["id"] not in ANNIV]
+    yr_anniv = [e for e in years() if e["id"] in ANNIV]
+    mix = []
+    for i in range(max(len(sec), len(yr))):
+        mix += sec[i:i + 1] + yr[i:i + 1]
+    return out + mix + yr_anniv
 
 
 def get(ep_id):

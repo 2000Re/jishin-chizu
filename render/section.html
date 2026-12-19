@@ -1,0 +1,95 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>
+:root{--bg:#0e131c;--ink:#e9edf2;--sub:#8e99a8}
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:"Noto Sans CJK JP",sans-serif}
+svg#sec{position:absolute;left:20px;top:10px}
+svg#map{position:absolute;left:30px;top:600px}
+.panel{position:absolute;left:770px;top:596px;width:1120px}
+.year{white-space:nowrap;font-size:110px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;display:inline-block;width:620px}
+.cnt{display:inline-block;font-size:34px;color:var(--sub);vertical-align:bottom}.cnt b{color:var(--ink);font-size:52px;font-variant-numeric:tabular-nums}
+.cards{margin-top:18px;display:flex;flex-direction:column;gap:10px}
+.card{background:#182030;border-left:8px solid #ff5a36;padding:8px 20px;font-size:30px;font-weight:700}
+.card .nm{font-size:26px;color:#ffb347}
+.card small{font-size:24px;color:var(--sub);font-weight:500;margin-left:16px}
+svg#bars{position:absolute;left:770px;top:880px}
+.src{position:absolute;left:40px;right:40px;bottom:16px;font-size:20px;color:var(--sub)}
+.title{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--bg);text-align:center;padding:0 60px}
+.title h1{font-size:96px;margin:0}.title p{font-size:40px;color:var(--sub);margin:18px 0 0}
+</style></head><body>
+<svg id="sec" width="1880" height="580"></svg>
+<svg id="map" width="700" height="380"></svg>
+<div class="panel"><div class="year" id="year"></div><div class="cnt"><span id="cl"></span> 累計 <b id="n">0</b> 回</div><div class="cards" id="cards"></div></div>
+<svg id="bars" width="1120" height="96"></svg>
+<div class="src" id="src"></div>
+<div class="title" id="title"></div>
+<script>
+// 断面の回の画面。上が断面図(線にそった距離 × 深さ)、左下が線を引いた地図、右下が年と地震の数。
+// make_video.py が作る data.json を setData() に渡し、render(t) で t 秒目の画面にする
+let D, dots=[], bars=[];
+const NS="http://www.w3.org/2000/svg", $=id=>document.getElementById(id);
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
+const tx=(s,a,p)=>{const e=el("text",a,p);e.textContent=s;return e};
+// 断面図の枠
+const X0=110,X1=1840,Y0=86,Y1=560;
+let sx,sy,mx,R;
+function setData(d){D=d;const c=d.sec,g=$("sec");
+  sx=s=>X0+s/c.length_km*(X1-X0); sy=z=>Y0+z/c.depth_max*(Y1-Y0);
+  R=m=>d.rbase*Math.pow(1.8,m-d.rmin);
+  // 深さの目盛り
+  const step=c.depth_max<=200?50:100;
+  for(let z=0;z<=c.depth_max;z+=step){el("line",{x1:X0,x2:X1,y1:sy(z),y2:sy(z),stroke:z?"#222c3b":"#4a586c","stroke-width":z?1:2},g);
+    tx(z+"km",{x:X0-12,y:sy(z)+8,"text-anchor":"end","font-size":22,fill:"#8e99a8"},g);}
+  tx("深さ",{x:X0-12,y:Y0-26,"text-anchor":"end","font-size":22,fill:"#8e99a8"},g);
+  // 線が陸の上を通るところ(帯)と、都道府県の名前(同じ名前の続きはまとめる)
+  const groups=[];
+  for(const [a,b,n] of c.land){el("rect",{x:sx(a),y:Y0-14,width:Math.max(2,sx(b)-sx(a)),height:12,fill:"#5a6f8f"},g);
+    const last=groups[groups.length-1]; if(last&&last.n===n&&a-last.b<=12)last.b=b; else groups.push({a,b,n});}
+  for(const q of groups)if(q.b-q.a>=20)tx(q.n,{x:(sx(q.a)+sx(q.b))/2,y:Y0-24,"text-anchor":"middle","font-size":24,fill:"#c6d4e8","font-weight":700},g);
+  tx(c.ends[0],{x:X0,y:Y0-50,"font-size":26,fill:"#e9edf2","font-weight":700},g);
+  tx(c.ends[1],{x:X1,y:Y0-50,"text-anchor":"end","font-size":26,fill:"#e9edf2","font-weight":700},g);
+  tx(d.text.legend,{x:(X0+X1)/2,y:Y0-50,"text-anchor":"middle","font-size":22,fill:"#8e99a8"},g);
+  // 小さい地図
+  const [L0,L1,A0,A1]=c.view,K=Math.cos((A0+A1)/2*Math.PI/180),S=Math.min(700/((L1-L0)*K),380/(A1-A0)),
+    OX=(700-(L1-L0)*K*S)/2,OY=(380-(A1-A0)*S)/2;
+  mx=(lo,la)=>[OX+(lo-L0)*K*S,OY+(A1-la)*S];
+  const m=$("map");el("rect",{x:0,y:0,width:700,height:380,fill:"#0b1018",stroke:"#2a3444"},m);
+  for(const f of d.map.features){const ps=f.geometry.type==="Polygon"?[f.geometry.coordinates]:f.geometry.coordinates;
+    for(const p of ps)for(const q of p)el("path",{d:"M"+q.map(([a,b])=>mx(a,b).map(v=>v.toFixed(1)).join(",")).join("L")+"Z",fill:"#263040",stroke:"#3a4658","stroke-width":1},m);}
+  // 線と、左右の幅
+  const [ax,ay]=mx(...c.a),[bx,by]=mx(...c.b),kmpx=Math.hypot(bx-ax,by-ay)/c.length_km,w=c.half_km*kmpx,
+    ux=(bx-ax)/Math.hypot(bx-ax,by-ay),uy=(by-ay)/Math.hypot(bx-ax,by-ay),nx=-uy*w,ny=ux*w;
+  el("polygon",{points:[[ax+nx,ay+ny],[bx+nx,by+ny],[bx-nx,by-ny],[ax-nx,ay-ny]].map(p=>p.join(",")).join(" "),fill:"#9ec3ee",opacity:0.14,stroke:"#9ec3ee","stroke-opacity":0.5},m);
+  const gm=el("g",{},m);
+  el("line",{x1:ax,y1:ay,x2:bx,y2:by,stroke:"#9ec3ee","stroke-width":2.5},m);
+  tx(c.ends[0],{x:ax-ux*14,y:ay-uy*14+8,"text-anchor":"middle","font-size":22,fill:"#e9edf2","font-weight":700},m);
+  tx(c.ends[1],{x:bx+ux*14,y:by+uy*14+8,"text-anchor":"middle","font-size":22,fill:"#e9edf2","font-weight":700},m);
+  const gs=el("g",{},g);
+  for(const e of d.eq){const ring=e.big?el("circle",{cx:sx(e.s),cy:sy(e.d),r:0,fill:"none",stroke:"#ffb347","stroke-width":3},gs):null;
+    const [x,y]=mx(e.lon,e.lat);
+    dots.push({e,c:el("circle",{cx:sx(e.s),cy:sy(e.d),r:0,fill:"#ff5a36"},gs),m:el("circle",{cx:x,cy:y,r:0,fill:"#ff5a36"},gm),ring});}
+  $("cl").textContent=d.text.count_label; $("src").textContent=d.text.src; $("title").innerHTML=d.text.title_html;
+  const hv=n=>Math.sqrt(n),w2=1120/d.bins.length,mxv=Math.max(1,...d.bins.map(b=>hv(b.n))),k=92/mxv;
+  for(let i=0;i<d.bins.length;i++){const b=d.bins[i];bars.push({b,r:el("rect",{x:i*w2,y:96-hv(b.n)*k,width:Math.max(1,w2-1),height:hv(b.n)*k,fill:"#ff5a36",opacity:0},$("bars"))});}
+}
+const clamp=x=>Math.max(0,Math.min(1,x));
+function yearAt(t){const k=D.knots;if(t<=k[0][0])return k[0][1];for(let i=1;i<k.length;i++){const [a,ya]=k[i-1],[b,yb]=k[i];if(t<=b)return b>a?ya+(t-a)/(b-a)*(yb-ya):yb;}return k[k.length-1][1];}
+function render(t){
+  $("title").style.opacity=t<D.intro-0.6?1:clamp((D.intro-t)/0.6);
+  const end=D.knots[D.knots.length-1][0];
+  if(t>end+1){$("title").style.opacity=clamp((t-end-1)/0.8);$("title").innerHTML=D.text.outro_html;}
+  const y=Math.min(yearAt(t),D.end+0.9999);
+  $("year").textContent=Math.floor(y)+"年 "+(Math.floor((y%1)*12)+1)+"月";
+  let n=0;const recent=[];
+  for(const {e,c,m,ring} of dots){const a=t-e.vt;
+    if(a<0){c.setAttribute("r",0);m.setAttribute("r",0);if(ring)ring.setAttribute("r",0);continue;}
+    n++;const r=R(e.m),k=clamp(a/0.25),hold=e.hold&&t<=e.hold,aa=e.hold&&t>e.hold?t-e.hold:a,
+      hot=hold||aa<1.5,op=hot?0.95:Math.max(0.2,0.95-(aa-1.5)*0.4),col=hot?"#ff5a36":"#c9733f";
+    c.setAttribute("r",r*k);c.setAttribute("fill",col);c.setAttribute("opacity",op);
+    m.setAttribute("r",r*k*0.6);m.setAttribute("fill",col);m.setAttribute("opacity",op);
+    if(ring){const q=hold?(a%1.6)/1.6:clamp(a/1.6);ring.setAttribute("r",r+q*50);ring.setAttribute("opacity",hold||a<1.6?1-q:0);}
+    if(e.big||e.hold)recent.push(e);}
+  $("n").textContent=n.toLocaleString();
+  for(const {b,r} of bars)r.setAttribute("opacity",t>=b.b?0.85:t>=b.a?0.5:0);
+  $("cards").innerHTML=recent.slice(-2).reverse().map((e,i)=>{const [d,h]=e.t.split("T"),[Y,M,Dd]=d.split("-").map(Number);
+    return `<div class="card" style="opacity:${i?0.55:1}">${e.name?`<span class="nm">${e.name}</span>　`:""}M${e.m.toFixed(1)}　深さ${Math.round(e.d)}km${"　最大震度"+(e.sh||"記録なし")}<small>${Y}年${M}月${Dd}日 ${h}</small></div>`}).join("");
+}
+</script></body></html>

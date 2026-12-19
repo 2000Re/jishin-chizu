@@ -46,7 +46,7 @@ function setData(d){D=d;
   $("leg").innerHTML=d.text.legend; $("cl").textContent=d.text.count_label; $("src").textContent=d.text.src;
   $("title").innerHTML=d.text.title_html;
   // 1か月ごとのときは、大地震の月だけが飛び出さないよう平方根で高さを決める
-  const sq=d.text.month||d.text.sqrt||d.text.mode==="days", hv=n=>sq?Math.sqrt(n):n;
+  const sq=d.text.month||d.text.sqrt||d.text.mode==="days"||d.text.mode==="year", hv=n=>sq?Math.sqrt(n):n;
   const w=740/d.bins.length, mx=Math.max(1,...d.bins.map(b=>hv(b.n))), k=190/mx;
   for(let i=0;i<d.bins.length;i++){const b=d.bins[i];bars.push({b,r:el("rect",{x:i*w,y:200-hv(b.n)*k,width:Math.max(1,w-1.5),height:hv(b.n)*k,fill:"#ff5a36",opacity:0},$("bars"))});}
 }
@@ -54,6 +54,8 @@ function setData(d){D=d;
 function dayLabel(y){y=Math.min(y,D.text.after-1e-6);
   const d=new Date(D.text.main_ms+y*86400000),M=d.getUTCMonth()+1,Dd=d.getUTCDate();
   $("year").textContent=`${M}月${Dd}日`;
+  // 1年ごとの回: y は1月1日からの日数。下の行は年だけ
+  if(D.text.mode==="year"){$("sub").style.display="block";$("sub").textContent=`${d.getUTCFullYear()}年`;return;}
   const dd=Math.floor((d-new Date(D.text.main_day_ms))/86400000);
   $("sub").style.display="block";
   $("sub").textContent=`${d.getUTCFullYear()}年　`+(dd<0?`本震の${-dd}日前`:dd===0?"本震の日":`本震から${dd}日後`);}
@@ -63,7 +65,7 @@ function render(t){
   $("title").style.opacity=t<D.intro-0.6?1:clamp((D.intro-t)/0.6);
   const end=D.knots[D.knots.length-1][0];
   if(t>end+1){$("title").style.opacity=clamp((t-end-1)/0.8);$("title").innerHTML=D.text.outro_html;}
-  if(D.text.mode==="days"){dayLabel(yearAt(t));}else{
+  if(D.text.mode==="days"||D.text.mode==="year"){dayLabel(yearAt(t));}else{
   const y=Math.min(yearAt(t),D.end+0.9999);
   $("year").textContent=Math.floor(y)+"年"+(D.text.month?" "+(Math.floor((y%1)*12)+1)+"月":"");}
   let n=0;const recent=[];

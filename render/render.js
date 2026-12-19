@@ -6,7 +6,7 @@ const fs=require("fs"),path=require("path"),{execFileSync}=require("child_proces
   const [dataPath,outPath,only]=process.argv.slice(2);
   const d=JSON.parse(fs.readFileSync(dataPath));
   const b=await chromium.launch();const p=await b.newPage({viewport:{width:1920,height:1080}});
-  await p.goto("file://"+path.join(__dirname,"eq.html"));await p.evaluate(()=>document.fonts.ready);
+  await p.goto("file://"+path.join(__dirname,d.page||"eq.html"));await p.evaluate(()=>document.fonts.ready);
   await p.evaluate(d=>setData(d),d);
   if(only){fs.mkdirSync(outPath,{recursive:true});
     for(const t of only.split(",")){await p.evaluate(t=>render(t),+t);await p.screenshot({path:path.join(outPath,`f_${t}.png`)});}

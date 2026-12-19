@@ -35,13 +35,15 @@ def anniv_state(ep_id, today):
     if ep_id not in episodes.ANNIV:
         return None, None
     mm, dd = map(int, episodes.ANNIV[ep_id][0].split("-"))
+    first = date.fromisoformat(episodes.ANNIV_FROM.get(ep_id, "2000-01-01"))
+    if today < first:  # まだ節目の日を見ない回。最初の節目の日を待つ
+        day = date(first.year, mm, dd)  # 期間の始め(節目の日の4日前)が、使い始める日より後になる最初の節目
+        return "wait", day if day - timedelta(days=episodes.WINDOW_DAYS) >= first else date(first.year + 1, mm, dd)
     day = date(today.year, mm, dd)
+    if day <= today:  # 今年の節目の日は過ぎたので、次の年の節目(元日の節目は、年末が期間になる)
+        day = date(today.year + 1, mm, dd)
     start = day - timedelta(days=episodes.WINDOW_DAYS)
-    if start <= today < day:
-        return "window", day
-    if today < start:
-        return "wait", day
-    return "wait", date(today.year + 1, mm, dd)  # 今年の節目の日は過ぎたので、来年を待つ
+    return ("window" if start <= today else "wait"), day
 
 
 def choose(done, today):

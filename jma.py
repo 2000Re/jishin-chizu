@@ -81,6 +81,14 @@ def f(raw, a, b):
     return raw[a - 1:b].decode("ascii", "replace")
 
 
+def depth(raw):
+    """震源の深さ(km)。45〜47桁目が km、48〜49桁目が 0.01km(深さを決め打ちした地震では空白)。記録がなければ None。"""
+    km, frac = f(raw, 45, 47).strip(), f(raw, 48, 49).strip()
+    if not km.isdigit():
+        return None
+    return round(int(km) + (int(frac) / 100 if frac.isdigit() else 0), 2)
+
+
 def parse_hypo():
     out = []
     for z in sorted(CACHE.glob("h*.zip")):
@@ -102,7 +110,7 @@ def parse_hypo():
                         continue
                     t = f"{f(raw, 2, 5)}-{f(raw, 6, 7)}-{f(raw, 8, 9)}T{f(raw, 10, 11).replace(' ', '0')}:{f(raw, 12, 13).replace(' ', '0')}"
                     out.append({"t": t, "lat": round(lat, 3), "lon": round(lon, 3), "m": mag,
-                                "dep": f(raw, 45, 49).strip(), "shindo": f(raw, 62, 62).strip(),
+                                "d": depth(raw), "shindo": f(raw, 62, 62).strip(),
                                 "dmg": f(raw, 63, 63).strip()})
     out.sort(key=lambda e: e["t"])
     return out
@@ -161,6 +169,8 @@ def main():
     (DATA / "named.json").write_text(json.dumps(named, ensure_ascii=False, indent=1) + "\n")
     import aftershock  # 余震のシリーズ用に、名前の付いた地震の前後の地震(小さいものも)を取り出す
     aftershock.extract()
+    import section  # 断面のシリーズ用に、線の近くの地震(小さいものも)を取り出す
+    section.extract()
     years = sorted({e["t"][:4] for e in quakes})
     print(f"quakes M{MIN_M}+: {len(quakes)} ({years[0]}-{years[-1]}), named: {len(named)}")
 
