@@ -46,6 +46,7 @@ def mainshocks():
         h = half_size(main["m"])
         k = math.cos(math.radians(main["lat"]))
         out.append({"id": eid, "name": n["name"], "reading": readings[n["name"]], "main": main,
+                    "series": n["until"] != n["date"],  # 何日か続いた地震の名前(熊本地震など)
                     "box": [round(main["lon"] - h / k * 1.2, 3), round(main["lon"] + h / k * 1.2, 3),
                             round(main["lat"] - h, 3), round(main["lat"] + h, 3)]})
     return out
@@ -102,7 +103,7 @@ def extract():
         min_m = next((lv for lv in LEVELS if sum(1 for e in ev if e["m"] >= lv) <= MAX_EVENTS), LEVELS[-1])
         ev = [e for e in ev if e["m"] >= min_m]
         (OUT / f"{s['id']}.json").write_text(json.dumps(ev, ensure_ascii=False, separators=(",", ":")) + "\n")
-        index.append({**{k: s[k] for k in ("id", "name", "reading", "box")}, "main": s["main"],
+        index.append({**{k: s[k] for k in ("id", "name", "reading", "box", "series")}, "main": s["main"],
                       "min_m": min_m, "count": len(ev)})
         print(f"{s['id']} {s['name']} M{s['main']['m']} min M{min_m}: {len(ev)}")
     (OUT / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n")

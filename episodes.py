@@ -57,6 +57,7 @@ def aftershock(s):
     a, b = t0 - dt.timedelta(days=7), t0 + dt.timedelta(days=90)
     nm = short_name(s["name"])
     return {"id": s["id"], "kind": "aftershock", "name": s["name"], "reading": s["reading"], "main": s["main"],
+            "series": s.get("series", False),
             "box": s["box"], "view": s["box"], "min_m": s["min_m"], "big_m": max(s["min_m"] + 2, s["main"]["m"] - 1.5),
             "before": 7, "after": 90, "bins": "day", "max_pauses": 6, "count": s["count"],
             "title_main": f"{nm}（{t0.year}年）", "short": nm,

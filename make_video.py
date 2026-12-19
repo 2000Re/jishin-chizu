@@ -121,7 +121,8 @@ def texts(ep, n):
     years = (e - s + 1) if s else 0
     if ep["kind"] == "aftershock":
         y, m, d = map(int, ep["main"]["t"][:10].split("-"))
-        intro = (f"{ep['reading']}。{y}年{m}月{DAY.get(d, f'{d}にち')}に起きた、マグニチュード{ep['main']['m']:.1f}の地震です。"
+        what = "本震は、" if ep.get("series") else ""
+        intro = (f"{ep['reading']}。{what}{y}年{m}月{DAY.get(d, f'{d}にち')}に起きた、マグニチュード{ep['main']['m']:.1f}の地震です。"
                  f"その前の{ep['before']}日間と、あとの{ep['after']}日間に、震源の近くで起きた、"
                  f"マグニチュード{mm}以上の地震を、気象庁のデータで見ていきます。")
         outro = f"本震のあとの{ep['after']}日間に、震源の近くで起きたマグニチュード{mm}以上の地震は、{n}回でした。"
@@ -358,7 +359,7 @@ def meta_aftershock(ep, eq, pauses, chapters):
     bx = ep["box"]
     title = f"{ep['short']}（{y}年）｜本震の前後97日間 M{mm}以上 {n:,}回の地震を地図で【気象庁データ】"
     lines = [
-        f"{ep['name']}は、{y}年{mo}月{d}日 {mn['t'][11:16]}に起きた、マグニチュード{mn['m']:.1f}"
+        f"{ep['name']}{'の本震' if ep.get('series') else ''}は、{y}年{mo}月{d}日 {mn['t'][11:16]}に起きた、マグニチュード{mn['m']:.1f}"
         + (f"・最大震度{sh}" if sh else "") + "の地震です。",
         f"本震の7日前から90日後までに、震源の近くで起きたマグニチュード{mm}以上の地震 {n:,}回を、気象庁の震源データから地図に描きました。",
         f"本震のあとの90日間には {n_after:,}回ありました。最初の1日はゆっくり、そのあとは速く進みます。円の大きさはマグニチュードです。",
