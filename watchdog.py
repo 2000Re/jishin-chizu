@@ -4,7 +4,8 @@ post.yml の失敗は post.yml 自身が Issue にするが、cron-job.org の�
 何も残らない。そこで毎日 .github/workflows/daily-check.yml から、最後の投稿から STALL_HOURS 時間以上たっていないかを見る。
 リポジトリ変数 AUTO_POST が true でない(定期投稿を止めている)ときは調べない。
 
-出せる回が残っていないとき(episodes.py の回をすべて公開したとき)も調べない。
+出せる回が残っていないとき(すべて公開したときや、節目の日を待っている回だけのとき)も調べない。
+ただし節目の回の期間中に止まっていれば、ふつうに知らせる。
 """
 import json
 import os
@@ -23,9 +24,13 @@ def check(history, auto_post, now=None):
     history = [h for h in history if h.get("privacy") == "public"]
     if not history:
         return False, None, "まだ公開した回がありません"
-    import episodes
+    import next_episode
     done = {h["id"] for h in history}
-    if all(e["id"] in done for e in episodes.all_episodes()):
+    today = (now.astimezone(next_episode.JST)).date()
+    pick, waiting, _ = next_episode.choose(done, today)
+    if not pick:
+        if waiting:
+            return False, None, "節目の日を待っている回だけが残っています(" + "、".join(f"{i} {d}" for i, d in waiting) + ")"
         return False, None, "出せる回をすべて公開しました"
     last = max(datetime.fromisoformat(h["uploaded_at"]) for h in history)
     hours = (now - last).total_seconds() / 3600
