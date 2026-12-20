@@ -6,6 +6,7 @@ kind:
   aftershock … 名前の付いた地震1つについて、本震の7日前〜90日後に震源の近くで起きた地震(aftershock.py が data/aftershock/ を作る)
   pref     … 都道府県ごと。その都道府県を真ん中にした地図の範囲で、1923〜2024年に起きた M5以上
   year     … 1年ごと。日本とその周りの M5以上。気象庁の表で名前の付いた地震のある年と、2025年からの新しい年(毎年1本)
+  short    … Shorts(縦長)。長尺の回(base)を短くまとめたもの。定期投稿には入れない(SHORTS)
   month    … 毎月の振り返り。前の月の M3以上(気象庁「震源リスト」の速報値、monthly.py)。翌月の3日から出せる
 """
 import math
@@ -225,7 +226,20 @@ def month_ep(ym):
             "label": f"{y}年{m}月"}
 
 
+# Shorts(縦長・1分ほど)。長尺の回をもとに、短くまとめたもの。定期投稿には入れず、手で非公開で上げる
+SHORTS = {
+    "short-overview-1923-2024": {"base": "overview-1923-2024", "sec_per_year": 0.25, "max_pauses": 3},
+}
+
+
+def short_ep(sid):
+    s = SHORTS[sid]
+    return {"id": sid, "kind": "short", "base": s["base"], "override": {k: v for k, v in s.items() if k != "base"}}
+
+
 def get(ep_id):
+    if ep_id in SHORTS:
+        return short_ep(ep_id)
     if re.fullmatch(r"month-\d{4}-\d{2}", ep_id):
         return month_ep(ep_id[6:])
     for e in all_episodes():

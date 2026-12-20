@@ -1,0 +1,90 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>
+:root{--bg:#0e131c;--land:#263040;--edge:#3a4658;--ink:#e9edf2;--sub:#8e99a8;--hot:#ff5a36;--warm:#ffb347}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:"Noto Sans CJK JP",sans-serif}
+svg#map{position:absolute;left:0;top:200px}
+.head{position:absolute;left:0;right:0;top:50px;text-align:center;font-size:64px;font-weight:900}
+.head small{display:block;font-size:34px;font-weight:500;color:var(--sub);margin-top:4px}
+.panel{position:absolute;left:70px;top:1360px;width:860px}
+.year{white-space:nowrap;height:150px;font-size:150px;font-weight:900;line-height:1;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.sub{font-size:40px;color:var(--ink);margin-top:6px;display:none}
+.cnt{font-size:40px;color:var(--sub);margin-top:10px}.cnt b{color:var(--ink);font-size:56px;font-variant-numeric:tabular-nums}
+.cards{margin-top:20px;display:flex;flex-direction:column;gap:12px}
+.card{background:#182030;border-left:8px solid var(--hot);padding:12px 22px;font-size:36px;font-weight:700;opacity:0}
+.card .nm{font-size:34px;color:#ffb347;margin-bottom:2px}
+.card .pl{font-size:32px;color:#ffb347;margin-left:22px}
+.card small{display:block;font-size:28px;color:var(--sub);font-weight:500}
+svg#bars{position:absolute;left:70px;top:1620px;display:none}
+.src{position:absolute;left:40px;right:40px;bottom:40px;font-size:20px;color:var(--sub)}
+.title{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--bg);text-align:center;padding:0 60px}
+.title h1{font-size:104px;margin:0;line-height:1.25}.title p{font-size:44px;color:var(--sub);margin:24px 0 0}
+.leg{position:absolute;left:50px;top:210px;font-size:26px;color:var(--sub);line-height:1.6}
+</style></head><body>
+<div class="head" id="head"></div>
+<svg id="map" width="1080" height="1150"></svg>
+<div class="leg" id="leg"></div>
+<div class="panel"><div class="year" id="year"></div><div class="sub" id="sub"></div><div class="cnt"><span id="cl"></span> 累計 <b id="n">0</b> 回</div><div class="cards" id="cards"></div></div>
+<svg id="bars" width="860" height="150"></svg>
+<div class="src" id="src"></div>
+<div class="title" id="title"></div>
+<script>
+// Shorts 用の縦長(1080×1920)の画面。eq.html と同じ描き方で、配置だけ違う。
+// 画面を描く。make_video.py が作る data.json を setData() に渡し、render(t) で t 秒目の画面にする
+let D, dots=[], bars=[];
+const NS="http://www.w3.org/2000/svg", $=id=>document.getElementById(id);
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
+// 地図の範囲(経度 L0〜L1・緯度 A0〜A1)。余震の回は data.view で震源の近くに寄せる
+let L0=122,L1=150,A0=23,A1=47,K,S,OX,OY;
+const px=(lo,la)=>[OX+(lo-L0)*K*S,OY+(A1-la)*S];
+let R=m=>4*Math.pow(1.9,m-6);
+function setView(v){[L0,L1,A0,A1]=v;K=Math.cos((A0+A1)/2*Math.PI/180);S=Math.min(1080/((L1-L0)*K),1150/(A1-A0));
+  OX=(1080-(L1-L0)*K*S)/2;OY=(1150-(A1-A0)*S)/2;}
+setView([L0,L1,A0,A1]);
+function setData(d){D=d;
+  if(d.view){setView(d.view);const b=d.rbase,mn=d.rmin;R=m=>b*Math.pow(1.8,m-mn);}
+  // 都道府県の回は、その都道府県を明るい色にして、上から縁取りを重ねる
+  const fs=d.map.features.filter(f=>f.properties.name_ja!==d.focus).concat(d.map.features.filter(f=>f.properties.name_ja===d.focus));
+  for(const f of fs){const ps=f.geometry.type==="Polygon"?[f.geometry.coordinates]:f.geometry.coordinates,on=f.properties.name_ja===d.focus;
+    for(const p of ps)for(const g of p)el("path",{d:"M"+g.map(([a,b])=>px(a,b).map(v=>v.toFixed(1)).join(",")).join("L")+"Z",fill:on?"#34496a":"#263040",stroke:on?"#9ec3ee":"#3a4658","stroke-width":on?2.5:1},$("map"));}
+  const gd=el("g",{},$("map"));
+  for(const e of d.eq){const [x,y]=px(e.lon,e.lat);dots.push({e,c:el("circle",{cx:x,cy:y,r:0,fill:"#ff5a36"},gd),ring:e.big?el("circle",{cx:x,cy:y,r:0,fill:"none",stroke:"#ffb347","stroke-width":3},gd):null});}
+  if(d.text.month)$("year").style.fontSize="120px";
+  $("leg").innerHTML=d.text.legend; $("cl").textContent=d.text.count_label; $("src").textContent=d.text.src;
+  $("title").innerHTML=d.text.title_html;$("head").innerHTML=d.text.head_html||"";
+  // 1か月ごとのときは、大地震の月だけが飛び出さないよう平方根で高さを決める
+  const sq=d.text.month||d.text.sqrt||d.text.mode==="days"||d.text.mode==="year", hv=n=>sq?Math.sqrt(n):n;
+  const w=860/d.bins.length, mx=Math.max(1,...d.bins.map(b=>hv(b.n))), k=145/mx;
+  for(let i=0;i<d.bins.length;i++){const b=d.bins[i];bars.push({b,r:el("rect",{x:i*w,y:150-hv(b.n)*k,width:Math.max(1,w-1.5),height:hv(b.n)*k,fill:"#ff5a36",opacity:0},$("bars"))});}
+}
+// 余震の回: 本震からの日数 y を、日付と「本震から○日後」にする(データの時刻は日本時間。UTC として計算するとずれない)
+function dayLabel(y){y=Math.min(y,D.text.after-1e-6);
+  const d=new Date(D.text.main_ms+y*86400000),M=d.getUTCMonth()+1,Dd=d.getUTCDate();
+  const lab=`${M}月${Dd}日`;$("year").textContent=lab;
+  $("year").style.fontSize=lab.length>=6?"150px":"";  // 「11月20日」のように長いと右にはみ出すので小さく
+  // 1年ごとの回: y は1月1日からの日数。下の行は年だけ
+  if(D.text.mode==="year"){$("sub").style.display="block";$("sub").textContent=`${d.getUTCFullYear()}年`;return;}
+  const dd=Math.floor((d-new Date(D.text.main_day_ms))/86400000);
+  $("sub").style.display="block";
+  $("sub").textContent=`${d.getUTCFullYear()}年　`+(dd<0?`本震の${-dd}日前`:dd===0?"本震の日":`本震から${dd}日後`);}
+const clamp=x=>Math.max(0,Math.min(1,x));
+function yearAt(t){const k=D.knots;if(t<=k[0][0])return k[0][1];for(let i=1;i<k.length;i++){const [a,ya]=k[i-1],[b,yb]=k[i];if(t<=b)return b>a?ya+(t-a)/(b-a)*(yb-ya):yb;}return k[k.length-1][1];}
+function render(t){
+  $("title").style.opacity=t<D.intro-0.6?1:clamp((D.intro-t)/0.6);
+  const end=D.knots[D.knots.length-1][0];
+  if(t>end+1){$("title").style.opacity=clamp((t-end-1)/0.8);$("title").innerHTML=D.text.outro_html;}
+  if(D.text.mode==="days"||D.text.mode==="year"){dayLabel(yearAt(t));}else{
+  const y=Math.min(yearAt(t),D.end+0.9999);
+  $("year").textContent=Math.floor(y)+"年"+(D.text.month?" "+(Math.floor((y%1)*12)+1)+"月":"");}
+  let n=0;const recent=[];
+  for(const {e,c,ring} of dots){const a=t-e.vt;
+    if(a<0){c.setAttribute("r",0);if(ring)ring.setAttribute("r",0);continue;}
+    n++;const r=R(e.m),k=clamp(a/0.25),hold=e.hold&&t<=e.hold,aa=e.hold&&t>e.hold?t-e.hold:a;
+    c.setAttribute("r",r*k);c.setAttribute("fill",hold||aa<1.5?"#ff5a36":"#c9733f");c.setAttribute("opacity",hold||aa<1.5?0.95:Math.max(0.16,0.95-(aa-1.5)*0.4));
+    if(ring){const q=hold?(a%1.6)/1.6:clamp(a/1.6);ring.setAttribute("r",r+q*60);ring.setAttribute("opacity",hold||a<1.6?1-q:0);}
+    if(e.big||e.hold)recent.push(e);}
+  $("n").textContent=n.toLocaleString();
+  for(const {b,r} of bars)r.setAttribute("opacity",t>=b.b?0.85:t>=b.a?0.5:0);
+  const last=recent.slice(-1).reverse();
+  $("cards").innerHTML=last.map((e,i)=>{const [d,h]=e.t.split("T"),[Y,M,Dd]=d.split("-").map(Number);
+    return `<div class="card" style="opacity:${i?0.55:1}">${D.text.nosh?`M${e.m.toFixed(1)}<span class="pl">${e.name||""}</span>`:`${e.name?`<div class="nm">${e.name}</div>`:""}M${e.m.toFixed(1)}${"　最大震度"+(e.sh||"　記録なし")}`}<small>${Y}年${M}月${Dd}日 ${h}</small></div>`}).join("");
+}
+</script></body></html>

@@ -133,6 +133,14 @@ def pick_pauses(ep, eq):
 PLACE = {}
 
 
+def say_short(e):
+    """Shorts の止める場面: 年と名前だけ(名前のない地震はマグニチュード)。"""
+    s = f"{int(e['t'][:4])}年。"
+    if e.get("jname"):  # 「関東地震（関東大震災）」は、よく知られた震災の名前の方だけ読む
+        s += (e["nread"].split("、")[-1] if "（" in e["jname"] else e["nread"]) + "。"
+    return s if e.get("jname") else s + f"マグニチュード{e['m']:.1f}。"  # 名前のある地震は、マグニチュードは画面だけ
+
+
 def say_pause(e, kind=""):
     y, m, d = map(int, e["t"][:10].split("-"))
     s = ("" if kind == "month" else f"{y}年") + f"{m}月{DAY.get(d, f'{d}にち')}。"
@@ -192,6 +200,8 @@ def mmss(t):
 
 
 def build(ep, out, with_voice=True):
+    if ep["kind"] == "short":  # Shorts: もとの長尺の回を、速く・止める場面を少なくして縦長で
+        ep = {**episodes.get(ep["base"]), **ep["override"], "short_id": ep["id"]}
     readings = {k: v for k, v in json.loads((ROOT / "readings.json").read_text()).items() if not k.startswith("_")}
     if ep["kind"] == "aftershock":
         # 時間の単位は「本震からの日数」。最初の1日をゆっくり、あとは速く
@@ -250,9 +260,15 @@ def build(ep, out, with_voice=True):
     if unread:
         print("読みが readings.json にないため使わなかった名前:", "、".join(unread), file=sys.stderr)
     pauses = pick_pauses(ep, eq)
+    if ep.get("short_id"):  # 震災の名前・最大震度7・規模の大きい順に max_pauses まで
+        pauses = sorted(sorted(pauses, key=lambda e: ("震災" in e.get("jname", ""), e["shindo"] == "7", e["m"]),
+                               reverse=True)[:ep["max_pauses"]], key=lambda e: e["t"])
     n = len(eq)
     n_after = sum(1 for e in eq if e["y"] > 0) if ep["kind"] == "aftershock" else n
     intro_say, outro_say = texts(ep, n_after)
+    if ep.get("short_id"):
+        intro_say = "日本の、およそ100年分の地震を、1分で。"
+        outro_say = f"全部で、{n}回でした。フル版は、関連動画から。"
     vo = out / "vo"
     vo.mkdir(parents=True, exist_ok=True)
     clips = []
@@ -289,7 +305,7 @@ def build(ep, out, with_voice=True):
         knots.append((round(vt, 3), y))
         if not is_pause:
             continue
-        d = voice(say_pause(e, ep["kind"]), f"p{i}", 6.0)
+        d = voice(say_short(e) if ep.get("short_id") else say_pause(e, ep["kind"]), f"p{i}", 6.0)
         clips.append((str(vo / f"p{i}.wav"), vt + 0.35))
         i += 1
         hold = max(2.5, d + 0.8)
@@ -389,6 +405,14 @@ def build(ep, out, with_voice=True):
             "outro_html": f"<h1>{ep['title_main']}</h1><p>本震のあとの{ep['after']}日間に M{mm}以上 {n_after:,} 回</p>"
                           f"<p style=\"font-size:30px\">出典：気象庁「震源データ」を加工して作成</p>",
         })
+    if ep.get("short_id"):
+        text.update({
+            "head_html": f"日本の大きな地震 100年<small>{ep['label']}・M{mm}以上・気象庁データ</small>",
+            "title_html": f"<h1>100年分の<br>日本の地震を<br>1分で</h1><p>M{mm}以上・気象庁の震源データ</p>",
+            "outro_html": f"<h1>フル版は<br>関連動画から</h1><p>{ep['label']} M{mm}以上 {total}回</p>"
+                          f"<p style=\"font-size:30px\">出典：気象庁「震源データ」を加工して作成</p>",
+            "src": f"出典：気象庁「震源データ」（地震月報(カタログ編)）を加工して作成。M{mm}以上。地図：Natural Earth",
+        })
     keep = ("t", "lat", "lon", "m", "sh", "big", "vt")
     data = {
         "eq": [{**{k: e[k] for k in keep}, **({"name": e["jname"]} if e.get("jname") else {}),
@@ -399,6 +423,7 @@ def build(ep, out, with_voice=True):
         **({"view": ep["view"], "rbase": 3.4, "rmin": ep["min_m"], "focus": ep["pref"]} if ep["kind"] == "pref" else {}),
         **({"view": [122, 150, 23, 47], "rbase": 2.2, "rmin": ep["min_m"]} if ep["kind"] == "month" else {}),
         "map": json.loads((DATA / "japan_map.json").read_text()), "text": text,
+        **({"page": "short.html", "w": 1080, "h": 1920} if ep.get("short_id") else {}),
         "thumb_html": f"<h1>{ep['thumb']}</h1>"
                       f"<p>M{mm}以上 {total}回</p><div class=\"s\">{ep['label']}・気象庁のデータを地図に</div>",
         **({"thumb_view": ep["view"], "thumb_rbase": 2.2, "thumb_rmin": ep["min_m"]} if ep["kind"] == "aftershock" else {}),
@@ -411,6 +436,8 @@ def build(ep, out, with_voice=True):
 
 
 def meta(ep, eq, pauses, chapters):
+    if ep["kind"] == "short":
+        return meta_short(ep, eq, pauses)
     mm = f"{ep['min_m']:g}"
     n = len(eq)
     named = []
@@ -472,6 +499,44 @@ def meta(ep, eq, pauses, chapters):
     tags += [nm.split("（")[0] for _, nm in named][:10]
     return {"id": ep["id"], "title": title[:100], "description": "\n".join(lines)[:4900], "tags": tags,
             "video": "video.mp4", "thumbnail": "thumb.jpg", "quakes": n, "pauses": len(pauses)}
+
+
+def meta_short(ep, eq, pauses):
+    base = episodes.get(ep["base"])
+    mm = f"{base['min_m']:g}"
+    n = len(eq)
+    hist = json.loads((ROOT / "upload_history.json").read_text())
+    full = next((h["video_id"] for h in hist if h["id"] == ep["base"] and h.get("privacy") == "public"), None)
+    names = [short_name(e["jname"]) for e in pauses if e.get("jname")]
+    lines = [
+        f"{base['label']}に日本とその周りで起きたマグニチュード{mm}以上の地震 {n:,}回を、気象庁の震源データから地図に描き、1分にまとめました。",
+        "",
+    ]
+    if full:
+        lines += [f"▶ フル版はこちら https://www.youtube.com/watch?v={full}", ""]
+    if names:
+        lines += ["■ 出てくる地震：" + "、".join(names), ""]
+    lines += [
+        "■ 出典",
+        f"・気象庁「震源データ」（地震月報(カタログ編)） {HYPO_URL}",
+        f"・気象庁「日本付近で発生した主な被害地震」 {HIGAI_URL} ・ {HIGAI2_URL}",
+        "　上の気象庁のデータを加工して作成しました。",
+        "・地図：Natural Earth（パブリックドメイン）",
+        "・地震の予測や、防災の判断に使うためのものではありません。",
+        "",
+        "読み上げ：Google Cloud Text-to-Speech ／ BGM：オリジナル",
+        "",
+        "#shorts #地震 #気象庁",
+    ]
+    title = f"日本の地震 およそ100年を1分で｜M{mm}以上 {n:,}回【気象庁データ】 #shorts"
+    tags = ["地震", "日本の地震", "地震の歴史", "気象庁", "地図", "shorts"] + names
+    return {"id": ep["id"], "title": title[:100], "description": "\n".join(lines)[:4900], "tags": tags,
+            "video": "video.mp4", "thumbnail": "none.jpg", "quakes": n, "pauses": len(pauses)}
+
+
+def short_name(nm):
+    m = re.search(r"（(.+?)）", nm)
+    return m[1] if m else nm
 
 
 def meta_month(ep, eq, pauses, chapters):
@@ -672,7 +737,8 @@ def main():
     run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(out / "silent.mp4"), "-i", str(out / "bgm.wav"), *inp,
          "-filter_complex", flt, "-map", "0:v", "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
          "-shortest", str(out / "video.mp4")])
-    run(["node", str(ROOT / "render/thumb.js"), str(out / "data.json"), str(out / "thumb.jpg")])
+    if ep["kind"] != "short":  # Shorts はサムネイルを設定できないので作らない
+        run(["node", str(ROOT / "render/thumb.js"), str(out / "data.json"), str(out / "thumb.jpg")])
     if ep["kind"] == "month":  # 集めた震源リストを、投稿のあとリポジトリに残す(upload の手順)
         shutil.copy(monthly.DATA / f"{ep['ym']}.json", out / "month.json")
     (out / "meta.json").write_text(json.dumps(meta(ep, eq, pauses, chapters), ensure_ascii=False, indent=1))
