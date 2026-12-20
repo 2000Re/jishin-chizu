@@ -26,7 +26,7 @@ def get(token, path, **params):
 
 
 def main():
-    history = [h for h in json.loads((HERE / "upload_history.json").read_text()) if h.get("privacy") == "public"]
+    history = [h for h in json.loads((HERE / "upload_history.json").read_text()) if h.get("privacy") == "public" or h["id"].startswith("short-")]  # Shorts は非公開で上げて、Studio で公開にする
     sp = HERE / "stats.json"
     stats = json.loads(sp.read_text()) if sp.exists() else {}
     token = Y.connect()

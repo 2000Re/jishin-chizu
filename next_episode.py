@@ -88,7 +88,8 @@ def main():
     ap.add_argument("--scheduled", action="store_true")
     a = ap.parse_args()
     hist = json.loads((ROOT / "upload_history.json").read_text())
-    public = [h for h in hist if h.get("privacy") == "public"]
+    # Shorts(short-)は長尺の間隔に入れない
+    public = [h for h in hist if h.get("privacy") == "public" and not h["id"].startswith("short-")]
     done = {h["id"] for h in public}
     today = datetime.now(JST).date()
     _, _, _, n_regular, in_window = choose(done, today)

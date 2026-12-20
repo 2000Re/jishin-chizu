@@ -21,7 +21,7 @@ def check(history, auto_post, now=None):
     now = now or datetime.now(timezone.utc)
     if auto_post != "true":
         return False, None, "AUTO_POST が true ではないので調べません"
-    history = [h for h in history if h.get("privacy") == "public"]
+    history = [h for h in history if h.get("privacy") == "public" and not h["id"].startswith("short-")]
     if not history:
         return False, None, "まだ公開した回がありません"
     import next_episode
