@@ -228,18 +228,59 @@ def month_ep(ym):
 
 # Shorts(縦長・1分ほど)。長尺の回をもとに、短くまとめたもの。定期投稿には入れず、手で非公開で上げる
 SHORTS = {
-    "short-overview-1923-2024": {"base": "overview-1923-2024", "sec_per_year": 0.25, "max_pauses": 3,
-                                 "short_thumb": "日本の地震<br><span>およそ100年</span><br>を1分で"},
+    "short-overview-1923-2024": {
+        "base": "overview-1923-2024", "related": "overview-1923-2024", "sec_per_year": 0.25, "max_pauses": 3, "say": "year",
+        "intro": "日本の、およそ100年分の地震を、1分で。", "outro": "全部で、{n}回でした。フル版は、関連動画から。",
+        "head": "日本の大きな地震 100年<small>{label}・M{mm}以上・気象庁データ</small>",
+        "title_html": "<h1>100年分の<br>日本の地震を<br>1分で</h1><p>M{mm}以上・気象庁の震源データ</p>",
+        "end_html": "<h1>フル版は<br>関連動画から</h1><p>{label} M{mm}以上 {n}回</p>",
+        "thumb": "日本の地震<br><span>およそ100年</span><br>を1分で", "thumb_sub": "M{mm}以上 {n}回",
+        "thumb_s": "{label}・気象庁のデータを地図に",
+        "title": "日本の地震 およそ100年を1分で｜M{mm}以上 {n}回【気象庁データ】 #shorts",
+        "summary": "{label}に日本とその周りで起きたマグニチュード{mm}以上の地震 {n}回を、気象庁の震源データから地図に描き、1分にまとめました。"},
+    # 本震の1時間前から24時間後まで(最初の1時間はゆっくり)。数は本震からの24時間
+    "short-20110311-24h": {
+        "base": "aftershock-20110311", "related": "overview-1923-2024",
+        "segs": [[-1 / 24, 0, 48], [0, 1 / 24, 300], [1 / 24, 1, 20]], "max_pauses": 2, "say": "time", "mode": "hours",
+        "intro": "ひがしにほんだいしんさい、最初の24時間。", "gap": 0.02,
+        "outro": "本震からの24時間で、{n}回。関連動画も、どうぞ。",
+        "head": "東日本大震災 最初の24時間<small>2011年3月11日・震源の近くのM{mm}以上・気象庁データ</small>",
+        "title_html": "<h1>東日本大震災<br>最初の<br>24時間</h1><p>震源の近くのM{mm}以上・気象庁の震源データ</p>",
+        "end_html": "<h1>24時間で<br>{n}回</h1><p>本震のあとの M{mm}以上（震源の近く）</p>",
+        "thumb": "東日本大震災<br><span>最初の24時間</span>", "thumb_sub": "M{mm}以上 {n}回",
+        "thumb_s": "2011年3月11日・気象庁のデータを地図に",
+        "title": "東日本大震災 最初の24時間｜M{mm}以上 {n}回の地震を地図で【気象庁データ】 #shorts",
+        "summary": "2011年3月11日14時46分の東北地方太平洋沖地震（東日本大震災）の本震から24時間に、震源の近く"
+                   "（{box}）で起きたマグニチュード{mm}以上の地震 {n}回を、気象庁の震源データから地図に描きました。"
+                   "余震ではないものも含みます。"},
 }
+# 出す順(上から。毎月の回の Shorts は、その月の長尺を公開したら、これより先に出す)
+SHORTS_ORDER = ["short-overview-1923-2024", "short-20110311-24h"]
+
+
+def month_short(ym):
+    y, m = map(int, ym.split("-"))
+    return {
+        "base": f"month-{ym}", "related": f"month-{ym}", "sec_per_day": 1.0, "max_pauses": 2, "say": "month",
+        "intro": f"{y}年{m}月の、日本の地震。", "outro": "マグニチュード{mm}以上は、{n}回でした。くわしくは、関連動画から。",
+        "head": f"{y}年{m}月の日本の地震" + "<small>M{mm}以上・気象庁の震源リスト（速報値）</small>",
+        "title_html": f"<h1>{y}年{m}月の<br>日本の地震</h1>" + "<p>M{mm}以上・気象庁の震源リスト</p>",
+        "end_html": "<h1>くわしくは<br>関連動画から</h1><p>{label} M{mm}以上 {n}回</p>",
+        "thumb": f"<span>{y}年{m}月</span>の<br>日本の地震", "thumb_sub": "M{mm}以上 {n}回",
+        "thumb_s": "気象庁の震源リスト（速報値）を地図に",
+        "title": f"{y}年{m}月の日本の地震" + "｜M{mm}以上 {n}回を地図で【気象庁データ】 #shorts",
+        "summary": "{label}に日本とその周りで起きたマグニチュード{mm}以上の地震 {n}回を、気象庁の「震源リスト」から地図に描きました。"
+                   "速報の値なので、あとで変わることがあります。"}
 
 
 def short_ep(sid):
-    s = SHORTS[sid]
-    return {"id": sid, "kind": "short", "base": s["base"], "override": {k: v for k, v in s.items() if k != "base"}}
+    s = month_short(sid[12:]) if sid.startswith("short-month-") else SHORTS[sid]
+    return {"id": sid, "kind": "short", "base": s["base"], "related": s["related"],
+            "override": {k: v for k, v in s.items() if k not in ("base", "related")}}
 
 
 def get(ep_id):
-    if ep_id in SHORTS:
+    if ep_id in SHORTS or re.fullmatch(r"short-month-\d{4}-\d{2}", ep_id):
         return short_ep(ep_id)
     if re.fullmatch(r"month-\d{4}-\d{2}", ep_id):
         return month_ep(ep_id[6:])

@@ -56,7 +56,13 @@ function setData(d){D=d;
   for(let i=0;i<d.bins.length;i++){const b=d.bins[i];bars.push({b,r:el("rect",{x:i*w,y:150-hv(b.n)*k,width:Math.max(1,w-1.5),height:hv(b.n)*k,fill:"#ff5a36",opacity:0},$("bars"))});}
 }
 // 余震の回: 本震からの日数 y を、日付と「本震から○日後」にする(データの時刻は日本時間。UTC として計算するとずれない)
-function dayLabel(y){y=Math.min(y,D.text.after-1e-6);
+function dayLabel(y){
+  // 時間の回(Shorts): 大きく時刻、下に日付と本震からの時間
+  if(D.text.mode==="hours"){const d=new Date(D.text.main_ms+y*86400000),p=v=>String(v).padStart(2,"0");
+    $("year").textContent=`${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;$("sub").style.display="block";
+    const m=Math.floor(y*1440);
+    $("sub").textContent=`${d.getUTCMonth()+1}月${d.getUTCDate()}日　`+(m<0?"本震の前":`本震から${Math.floor(m/60)}時間${m%60}分`);return;}
+  y=Math.min(y,D.text.after-1e-6);
   const d=new Date(D.text.main_ms+y*86400000),M=d.getUTCMonth()+1,Dd=d.getUTCDate();
   const lab=`${M}月${Dd}日`;$("year").textContent=lab;
   $("year").style.fontSize=lab.length>=6?"150px":"";  // 「11月20日」のように長いと右にはみ出すので小さく
@@ -71,7 +77,7 @@ function render(t){
   $("title").style.opacity=t<D.intro-0.6?1:clamp((D.intro-t)/0.6);
   const end=D.knots[D.knots.length-1][0];
   if(t>end+1){$("title").style.opacity=clamp((t-end-1)/0.8);$("title").innerHTML=D.text.outro_html;}
-  if(D.text.mode==="days"||D.text.mode==="year"){dayLabel(yearAt(t));}else{
+  if(D.text.mode==="days"||D.text.mode==="year"||D.text.mode==="hours"){dayLabel(yearAt(t));}else{
   const y=Math.min(yearAt(t),D.end+0.9999);
   $("year").textContent=Math.floor(y)+"年"+(D.text.month?" "+(Math.floor((y%1)*12)+1)+"月":"");}
   let n=0;const recent=[];

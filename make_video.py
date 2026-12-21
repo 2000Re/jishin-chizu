@@ -98,7 +98,7 @@ def pick_pauses(ep, eq):
         cand = [e for e in eq if e["m"] >= 8.0 or e["shindo"] == "7" or e["dmg"] in ("6", "7") or e.get("jname")]
     elif ep["kind"] == "aftershock":
         # 本震と、震度・規模の大きい地震(本震の前の地震も含む)。日の単位で、選んだ地震から3時間以内はとばす
-        gap = 3 / 24
+        gap = ep.get("gap", 3 / 24)
         cand = [e for e in eq if e.get("jname") or e["shindo"] in SH_RANK or e["m"] >= ep["main"]["m"] - 1.5]
     elif ep["kind"] == "month":
         # 毎月の回は日の単位。M5以上(少ない月は大きい方から3つ)を、1日以内に続くものは除いて
@@ -133,8 +133,17 @@ def pick_pauses(ep, eq):
 PLACE = {}
 
 
-def say_short(e):
-    """Shorts の止める場面: 年と名前だけ(名前のない地震はマグニチュード)。"""
+def say_short(e, how="year"):
+    """Shorts の止める場面。year: 年と名前だけ(名前のない地震はマグニチュード)。
+    time: 時刻・名前・マグニチュード・最大震度。month: 毎月の回と同じ(日付・マグニチュード・震央地名)。"""
+    if how == "month":
+        return say_pause(e, "month")
+    if how == "time":
+        hh, mi = int(e["t"][11:13]), int(e["t"][14:16])
+        s = f"{hh}時{mi}分。"
+        if e.get("jname"):
+            s += (e["nread"].split("、")[-1] if "（" in e["jname"] else e["nread"]) + "。"
+        return s + f"マグニチュード{e['m']:.1f}" + (f"、最大震度{e['sh']}。" if e["sh"] else "。")
     s = f"{int(e['t'][:4])}年。"
     if e.get("jname"):  # 「関東地震（関東大震災）」は、よく知られた震災の名前の方だけ読む
         s += (e["nread"].split("、")[-1] if "（" in e["jname"] else e["nread"]) + "。"
@@ -211,6 +220,9 @@ def build(ep, out, with_voice=True):
             e["y"] = (dt.datetime.fromisoformat(e["t"]) - t0).total_seconds() / 86400
         b, a = ep["before"], ep["after"]
         segs = [(-b, -1, 3.0), (-1, 0, 10.0), (0, 1, 60.0), (1, 7, 8.0), (7, a, 1.2)]
+        if ep.get("segs"):  # Shorts: その範囲だけ
+            segs = [tuple(x) for x in ep["segs"]]
+            eq = [e for e in eq if segs[0][0] <= e["y"] < segs[-1][1]]
     elif ep["kind"] == "month":
         # 時間の単位は「月の1日からの日数」。気象庁「震源リスト」(速報値)から
         y, m = map(int, ep["ym"].split("-"))
@@ -259,16 +271,17 @@ def build(ep, out, with_voice=True):
     unread = match_names(eq, readings) if ep["kind"] != "month" else []
     if unread:
         print("読みが readings.json にないため使わなかった名前:", "、".join(unread), file=sys.stderr)
-    pauses = pick_pauses(ep, eq)
+    pauses = pick_pauses({**ep, "max_pauses": 20} if ep.get("short_id") else ep, eq)
     if ep.get("short_id"):  # 震災の名前・最大震度7・規模の大きい順に max_pauses まで
         pauses = sorted(sorted(pauses, key=lambda e: ("震災" in e.get("jname", ""), e["shindo"] == "7", e["m"]),
                                reverse=True)[:ep["max_pauses"]], key=lambda e: e["t"])
     n = len(eq)
     n_after = sum(1 for e in eq if e["y"] > 0) if ep["kind"] == "aftershock" else n
     intro_say, outro_say = texts(ep, n_after)
-    if ep.get("short_id"):
-        intro_say = "日本の、およそ100年分の地震を、1分で。"
-        outro_say = f"全部で、{n}回でした。フル版は、関連動画から。"
+    if ep.get("short_id"):  # 数は、余震の回から作るものは本震のあとだけ
+        n_short = sum(1 for e in eq if e["y"] >= 0) if ep["kind"] == "aftershock" else n
+        fmt = lambda t: t.format(n=f"{n_short:,}", mm=f"{ep['min_m']:g}", label=ep["label"])
+        intro_say, outro_say = fmt(ep["intro"]), fmt(ep["outro"]).replace(",", "")
     vo = out / "vo"
     vo.mkdir(parents=True, exist_ok=True)
     clips = []
@@ -305,7 +318,7 @@ def build(ep, out, with_voice=True):
         knots.append((round(vt, 3), y))
         if not is_pause:
             continue
-        d = voice(say_short(e) if ep.get("short_id") else say_pause(e, ep["kind"]), f"p{i}", 6.0)
+        d = voice(say_short(e, ep["say"]) if ep.get("short_id") else say_pause(e, ep["kind"]), f"p{i}", 6.0)
         clips.append((str(vo / f"p{i}.wav"), vt + 0.35))
         i += 1
         hold = max(2.5, d + 0.8)
@@ -406,15 +419,13 @@ def build(ep, out, with_voice=True):
                           f"<p style=\"font-size:30px\">出典：気象庁「震源データ」を加工して作成</p>",
         })
     if ep.get("short_id"):
-        text.update({
-            "head_html": f"日本の大きな地震 100年<small>{ep['label']}・M{mm}以上・気象庁データ</small>",
-            "title_html": f"<h1>100年分の<br>日本の地震を<br>1分で</h1><p>M{mm}以上・気象庁の震源データ</p>",
-            "outro_html": f"<h1>フル版は<br>関連動画から</h1><p>{ep['label']} M{mm}以上 {total}回</p>"
-                          f"<p style=\"font-size:30px\">出典：気象庁「震源データ」を加工して作成</p>",
-            "src": f"出典：気象庁「震源データ」（地震月報(カタログ編)）を加工して作成。M{mm}以上。地図：Natural Earth",
-        })
-        short_thumb = (f"<h1>{ep['short_thumb']}</h1>"
-                       f"<p>M{mm}以上 {total}回</p><div class=\"s\">{ep['label']}・気象庁のデータを地図に</div>")
+        text["src"] = ("出典：気象庁「震源リスト」（速報値）を加工して作成。" if ep["kind"] == "month"
+                       else "出典：気象庁「震源データ」（地震月報(カタログ編)）を加工して作成。") + "地図：Natural Earth"
+        text.update({"head_html": fmt(ep["head"]), "title_html": fmt(ep["title_html"]),
+                     "outro_html": fmt(ep["end_html"]) + "<p style=\"font-size:30px\">出典：気象庁のデータを加工して作成</p>"})
+        if ep.get("mode"):
+            text["mode"] = ep["mode"]
+        short_thumb = f"<h1>{fmt(ep['thumb'])}</h1><p>{fmt(ep['thumb_sub'])}</p><div class=\"s\">{fmt(ep['thumb_s'])}</div>"
     keep = ("t", "lat", "lon", "m", "sh", "big", "vt")
     data = {
         "eq": [{**{k: e[k] for k in keep}, **({"name": e["jname"]} if e.get("jname") else {}),
@@ -505,35 +516,37 @@ def meta(ep, eq, pauses, chapters):
 
 
 def meta_short(ep, eq, pauses):
-    base = episodes.get(ep["base"])
-    mm = f"{base['min_m']:g}"
-    n = len(eq)
+    cfg = {**episodes.get(ep["base"]), **ep["override"]}
+    mm = f"{cfg['min_m']:g}"
+    n = sum(1 for e in eq if e["y"] >= 0) if cfg["kind"] == "aftershock" else len(eq)
+    box = ""
+    if cfg.get("box"):
+        bx = cfg["box"]
+        box = f"北緯{bx[2]:.1f}〜{bx[3]:.1f}度・東経{bx[0]:.1f}〜{bx[1]:.1f}度"
+    fmt = lambda t: t.format(n=f"{n:,}", mm=mm, label=cfg["label"], box=box)
     hist = json.loads((ROOT / "upload_history.json").read_text())
-    full = next((h["video_id"] for h in hist if h["id"] == ep["base"] and h.get("privacy") == "public"), None)
+    full = next((h["video_id"] for h in hist if h["id"] == ep["related"] and h.get("privacy") == "public"), None)
     names = [short_name(e["jname"]) for e in pauses if e.get("jname")]
-    lines = [
-        f"{base['label']}に日本とその周りで起きたマグニチュード{mm}以上の地震 {n:,}回を、気象庁の震源データから地図に描き、1分にまとめました。",
-        "",
-    ]
+    lines = [fmt(cfg["summary"]), ""]
     if full:
-        lines += [f"▶ フル版はこちら https://www.youtube.com/watch?v={full}", ""]
+        lines += [f"▶ 関連する長い動画 https://www.youtube.com/watch?v={full}", ""]
     if names:
         lines += ["■ 出てくる地震：" + "、".join(names), ""]
-    lines += [
-        "■ 出典",
-        f"・気象庁「震源データ」（地震月報(カタログ編)） {HYPO_URL}",
-        f"・気象庁「日本付近で発生した主な被害地震」 {HIGAI_URL} ・ {HIGAI2_URL}",
-        "　上の気象庁のデータを加工して作成しました。",
-        "・地図：Natural Earth（パブリックドメイン）",
-        "・地震の予測や、防災の判断に使うためのものではありません。",
-        "",
-        "読み上げ：Google Cloud Text-to-Speech ／ BGM：オリジナル",
-        "",
-        "#shorts #地震 #気象庁",
-    ]
-    title = f"日本の地震 およそ100年を1分で｜M{mm}以上 {n:,}回【気象庁データ】 #shorts"
+    if cfg["kind"] == "month":
+        src = [f"・気象庁「震源リスト」 {monthly.BASE}", "　上の気象庁のデータを加工して作成しました（速報の値で、あとで変わることがあります）。"]
+    else:
+        src = [f"・気象庁「震源データ」（地震月報(カタログ編)） {HYPO_URL}",
+               f"・気象庁「日本付近で発生した主な被害地震」 {HIGAI_URL} ・ {HIGAI2_URL}",
+               "　上の気象庁のデータを加工して作成しました。"]
+    lines += ["■ 出典", *src,
+              "・地図：Natural Earth（パブリックドメイン）",
+              "・地震の予測や、防災の判断に使うためのものではありません。",
+              "",
+              "読み上げ：Google Cloud Text-to-Speech ／ BGM：オリジナル",
+              "",
+              "#shorts #地震 #気象庁"]
     tags = ["地震", "日本の地震", "地震の歴史", "気象庁", "地図", "shorts"] + names
-    return {"id": ep["id"], "title": title[:100], "description": "\n".join(lines)[:4900], "tags": tags,
+    return {"id": ep["id"], "title": fmt(cfg["title"])[:100], "description": "\n".join(lines)[:4900], "tags": tags,
             "video": "video.mp4", "thumbnail": "thumb.jpg", "short": True, "quakes": n, "pauses": len(pauses)}
 
 

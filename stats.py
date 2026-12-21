@@ -35,10 +35,11 @@ def main():
     ids = [h["video_id"] for h in history]
     got = {}
     for i in range(0, len(ids), 50):
-        for it in get(token, "videos", part="statistics", id=",".join(ids[i:i + 50])).get("items", []):
+        for it in get(token, "videos", part="statistics,status", id=",".join(ids[i:i + 50])).get("items", []):
             s = it["statistics"]
             got[it["id"]] = {"at": at, "views": int(s.get("viewCount", 0)), "likes": int(s.get("likeCount", 0)),
-                             "comments": int(s.get("commentCount", 0))}
+                             "comments": int(s.get("commentCount", 0)),
+                             "privacy": it.get("status", {}).get("privacyStatus", "")}  # Shorts が公開になったか(next_short.py)
     for h in history:
         cur = got.get(h["video_id"])
         if not cur:

@@ -1,0 +1,31 @@
+name: short
+
+# 週2本(火・金)、次の Shorts を非公開で上げる。作るのと上げるのは post.yml(episode と privacy=private を渡す)。
+# 関連動画は API で付けられないので、ユーザーが YouTube Studio で付けて公開にする(next_short.py)。
+# 時刻は UTC(3:17 UTC = 12:17 JST)。数時間遅れてもかまわないので GitHub の schedule で動かす
+on:
+  schedule:
+    - cron: "17 3 * * 2,5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  next:
+    if: ${{ vars.AUTO_POST == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - id: n
+        run: python3 next_short.py
+      - name: Start post.yml (private)
+        if: ${{ steps.n.outputs.skip != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EPISODE: ${{ steps.n.outputs.episode }}
+        run: |
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/post.yml/dispatches" \
+            -f ref=main -f "inputs[episode]=$EPISODE" -f "inputs[privacy]=private"

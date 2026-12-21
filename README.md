@@ -107,6 +107,8 @@
 | `bgm.py` | BGM を作る |
 | `youtube_upload.py` | YouTube に上げ、サムネイルを設定し、`upload_history.json` に記録する。「有料のプロダクト配置なし」をはっきり指定する（2026年11月から、指定しないと「申告なし」になるため）。Shorts は動画の処理が終わるのを待ってから、縦長（9:16）のサムネイルを設定する（2026年11月から API でできるようになった） |
 | `next_episode.py` | 次に出す回を選ぶ |
+| `next_short.py`・`.github/workflows/short.yml` | Shorts を週2本（火・金の12:17ごろ）、非公開で上げる。関連動画にする長尺が公開済みのものだけ。毎月の回の Shorts を先に、そのあとは `episodes.SHORTS_ORDER` の順。前の Shorts がまだ非公開なら上げない。関連動画は API で付けられないので、YouTube Studio で付けて公開にする |
+| `render/short.html`・`render/short_thumb.html` | Shorts の縦長（1080×1920）の画面とサムネイル |
 | `get_youtube_refresh_token.py` | リフレッシュトークンを取る（ローカルPCで一度だけ） |
 | `.github/workflows/post.yml` | 動画を作って投稿する |
 | `stats.py` | 公開した回の再生数・高評価数・コメント数と登録者数を `stats.json`・`stats.md` に記録する（コメントは数だけ） |
