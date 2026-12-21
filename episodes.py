@@ -87,12 +87,24 @@ def aftershock(s):
             "label": f"{a.year}年{a.month}月{a.day}日〜" + (f"{b.year}年" if b.year != a.year else "") + f"{b.month}月{b.day}日"}
 
 
+# 本震から24時間の地震がこれより少ない回(古い地震で記録が少ないもの)は、長尺も Shorts も出さない
+# (2026-12-22 にユーザーと決めた。東南海・北丹後・南海・北伊豆・福井・北但馬の6本)
+MIN_FIRST_DAY = 50
+
+
+def first_day(s):
+    """本震から24時間の、震源の近くの地震の数。"""
+    t0 = dt.datetime.fromisoformat(s["main"]["t"])
+    q = json.loads((DATA / "aftershock" / f"{s['id']}.json").read_text())
+    return sum(1 for e in q if 0 <= (dt.datetime.fromisoformat(e["t"]) - t0).total_seconds() < 86400)
+
+
 def aftershocks():
     """余震の回。震災の名前があるもの、最大震度7、地震の数が多いものの順。"""
     p = DATA / "aftershock" / "index.json"
     if not p.exists():
         return []
-    idx = json.loads(p.read_text())
+    idx = [s for s in json.loads(p.read_text()) if first_day(s) >= MIN_FIRST_DAY]
     idx.sort(key=lambda s: ("震災" in s["name"], s["main"]["shindo"] == "7", s["count"]), reverse=True)
     return [aftershock(s) for s in idx]
 
