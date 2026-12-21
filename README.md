@@ -105,7 +105,7 @@
 | `render/eq.html`・`render/render.js` | 動画の画面を描く（Playwright で30fps） |
 | `render/thumb.html`・`render/thumb.js` | サムネイル（1280×720） |
 | `bgm.py` | BGM を作る |
-| `youtube_upload.py` | YouTube に上げ、サムネイルを設定し、`upload_history.json` に記録する |
+| `youtube_upload.py` | YouTube に上げ、サムネイルを設定し、`upload_history.json` に記録する。「有料のプロダクト配置なし」をはっきり指定する（2026年11月から、指定しないと「申告なし」になるため）。Shorts は動画の処理が終わるのを待ってから、縦長（9:16）のサムネイルを設定する（2026年11月から API でできるようになった） |
 | `next_episode.py` | 次に出す回を選ぶ |
 | `get_youtube_refresh_token.py` | リフレッシュトークンを取る（ローカルPCで一度だけ） |
 | `.github/workflows/post.yml` | 動画を作って投稿する |

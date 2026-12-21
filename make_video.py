@@ -413,6 +413,8 @@ def build(ep, out, with_voice=True):
                           f"<p style=\"font-size:30px\">出典：気象庁「震源データ」を加工して作成</p>",
             "src": f"出典：気象庁「震源データ」（地震月報(カタログ編)）を加工して作成。M{mm}以上。地図：Natural Earth",
         })
+        short_thumb = (f"<h1>{ep['short_thumb']}</h1>"
+                       f"<p>M{mm}以上 {total}回</p><div class=\"s\">{ep['label']}・気象庁のデータを地図に</div>")
     keep = ("t", "lat", "lon", "m", "sh", "big", "vt")
     data = {
         "eq": [{**{k: e[k] for k in keep}, **({"name": e["jname"]} if e.get("jname") else {}),
@@ -423,8 +425,9 @@ def build(ep, out, with_voice=True):
         **({"view": ep["view"], "rbase": 3.4, "rmin": ep["min_m"], "focus": ep["pref"]} if ep["kind"] == "pref" else {}),
         **({"view": [122, 150, 23, 47], "rbase": 2.2, "rmin": ep["min_m"]} if ep["kind"] == "month" else {}),
         "map": json.loads((DATA / "japan_map.json").read_text()), "text": text,
-        **({"page": "short.html", "w": 1080, "h": 1920} if ep.get("short_id") else {}),
-        "thumb_html": f"<h1>{ep['thumb']}</h1>"
+        **({"page": "short.html", "w": 1080, "h": 1920, "thumb_page": "short_thumb.html", "thumb_w": 1080, "thumb_h": 1920}
+           if ep.get("short_id") else {}),
+        "thumb_html": short_thumb if ep.get("short_id") else f"<h1>{ep['thumb']}</h1>"
                       f"<p>M{mm}以上 {total}回</p><div class=\"s\">{ep['label']}・気象庁のデータを地図に</div>",
         **({"thumb_view": ep["view"], "thumb_rbase": 2.2, "thumb_rmin": ep["min_m"]} if ep["kind"] == "aftershock" else {}),
         **({"thumb_view": ep["view"], "thumb_rbase": 2.6, "thumb_rmin": ep["min_m"], "focus": ep["pref"]} if ep["kind"] == "pref" else {}),
@@ -531,7 +534,7 @@ def meta_short(ep, eq, pauses):
     title = f"日本の地震 およそ100年を1分で｜M{mm}以上 {n:,}回【気象庁データ】 #shorts"
     tags = ["地震", "日本の地震", "地震の歴史", "気象庁", "地図", "shorts"] + names
     return {"id": ep["id"], "title": title[:100], "description": "\n".join(lines)[:4900], "tags": tags,
-            "video": "video.mp4", "thumbnail": "none.jpg", "quakes": n, "pauses": len(pauses)}
+            "video": "video.mp4", "thumbnail": "thumb.jpg", "short": True, "quakes": n, "pauses": len(pauses)}
 
 
 def short_name(nm):
@@ -737,8 +740,7 @@ def main():
     run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(out / "silent.mp4"), "-i", str(out / "bgm.wav"), *inp,
          "-filter_complex", flt, "-map", "0:v", "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
          "-shortest", str(out / "video.mp4")])
-    if ep["kind"] != "short":  # Shorts はサムネイルを設定できないので作らない
-        run(["node", str(ROOT / "render/thumb.js"), str(out / "data.json"), str(out / "thumb.jpg")])
+    run(["node", str(ROOT / "render/thumb.js"), str(out / "data.json"), str(out / "thumb.jpg")])
     if ep["kind"] == "month":  # 集めた震源リストを、投稿のあとリポジトリに残す(upload の手順)
         shutil.copy(monthly.DATA / f"{ep['ym']}.json", out / "month.json")
     (out / "meta.json").write_text(json.dumps(meta(ep, eq, pauses, chapters), ensure_ascii=False, indent=1))

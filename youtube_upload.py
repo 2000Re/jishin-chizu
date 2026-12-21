@@ -18,7 +18,8 @@ from pathlib import Path
 REQUIRED_ENV = ["YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN", "YT_CHANNEL_ID"]
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 THUMB_URL = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId="
-UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status"
+UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status,paidProductPlacementDetails"
+VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos?part=processingDetails&id="
 CHANNELS_URL = "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true"
 CATEGORY_EDUCATION = "27"
 
@@ -69,6 +70,8 @@ def upload(token, video_path, meta, privacy):
         "snippet": {"title": meta["title"], "description": meta["description"], "tags": meta["tags"],
                     "categoryId": CATEGORY_EDUCATION, "defaultLanguage": "ja", "defaultAudioLanguage": "ja"},
         "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": False, "embeddable": True},
+        # 有料のプロダクト配置はない(2026年11月から、指定しないと「申告なし」になるので、はっきり false にする)
+        "paidProductPlacementDetails": {"hasPaidProductPlacement": False},
     }
     size = video_path.stat().st_size
     _, headers, _ = request(UPLOAD_URL, data=json.dumps(body).encode(), method="POST", headers={
@@ -87,6 +90,23 @@ def upload(token, video_path, meta, privacy):
             print(f"upload failed ({e}), retry in {wait}s", file=sys.stderr)
             time.sleep(wait)
     raise RuntimeError("アップロードに4回失敗しました")
+
+
+def wait_processed(token, vid, limit=1800):
+    """Shorts のサムネイルは、動画の処理が終わってから設定する(API の説明)。終われば True。"""
+    t0 = time.time()
+    while time.time() - t0 < limit:
+        _, _, body = request(VIDEOS_URL + vid, headers={"Authorization": f"Bearer {token}"})
+        items = json.loads(body).get("items", [])
+        st = items[0].get("processingDetails", {}).get("processingStatus") if items else None
+        if st == "succeeded":
+            return True
+        if st in ("failed", "terminated"):
+            print(f"警告: 動画の処理が {st} になりました", file=sys.stderr)
+            return False
+        time.sleep(30)
+    print("警告: 動画の処理が30分で終わらなかったので、サムネイルを設定しません", file=sys.stderr)
+    return False
 
 
 def set_thumbnail(token, vid, path):
@@ -123,7 +143,10 @@ def main():
     vid = res["id"]
     actual = res.get("status", {}).get("privacyStatus", a.privacy)
     print(f"uploaded: https://www.youtube.com/watch?v={vid} ({actual})")
-    thumb = set_thumbnail(token, vid, out / meta.get("thumbnail", "thumb.jpg"))
+    if meta.get("short") and not wait_processed(token, vid):
+        thumb = False
+    else:
+        thumb = set_thumbnail(token, vid, out / meta.get("thumbnail", "thumb.jpg"))
     if actual != a.privacy:
         print(f"警告: 公開設定 {a.privacy} を指定しましたが {actual} になりました(API プロジェクトが未審査の可能性)",
               file=sys.stderr)

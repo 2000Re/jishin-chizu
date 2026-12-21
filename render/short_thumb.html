@@ -1,0 +1,24 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#0e131c;color:#eef1f5;font-family:"Noto Sans CJK JP",sans-serif}
+svg{position:absolute;left:0;top:830px}
+.t{position:absolute;left:60px;right:60px;top:120px;text-align:center}
+.t h1{font-size:132px;line-height:1.2;margin:0;font-weight:900;text-shadow:0 4px 24px #000}
+.t h1 span{color:#ff7a4a}
+.t p{font-size:54px;margin:30px 0 0;color:#c6cfdb;font-weight:700;text-shadow:0 2px 12px #000}
+.t .s{font-size:34px;color:#8e99a8;font-weight:500;margin-top:18px}
+</style></head><body><svg id="m" width="1080" height="1060"></svg><div class="t" id="t"></div>
+<script>
+// Shorts のサムネイル(1080×1920、9:16)。上に題名、下にその回の地震をすべて打った地図
+const NS="http://www.w3.org/2000/svg";
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
+function draw(d){
+  const [L0,L1,A0,A1]=d.thumb_view||[122,150,23,47],K=Math.cos((A0+A1)/2*Math.PI/180);
+  const S=Math.min(1080/((L1-L0)*K),1060/(A1-A0)),OX=(1080-(L1-L0)*K*S)/2,OY=(1060-(A1-A0)*S)/2;
+  const px=(lo,la)=>[OX+(lo-L0)*K*S,OY+(A1-la)*S],rr=m=>4*Math.pow(1.9,m-6);
+  const s=document.getElementById("m");
+  for(const f of d.map.features){const ps=f.geometry.type==="Polygon"?[f.geometry.coordinates]:f.geometry.coordinates;
+    for(const p of ps)for(const g of p)el("path",{d:"M"+g.map(([a,b])=>px(a,b).map(v=>v.toFixed(1)).join(",")).join("L")+"Z",fill:"#263040",stroke:"#3a4658","stroke-width":1},s);}
+  for(const e of d.eq){const [x,y]=px(e.lon,e.lat);el("circle",{cx:x,cy:y,r:rr(e.m),fill:"#ff5a36",opacity:e.big||e.m>=7?0.9:0.45},s);}
+  document.getElementById("t").innerHTML=d.thumb_html;
+}
+</script></body></html>

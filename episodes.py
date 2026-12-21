@@ -228,7 +228,8 @@ def month_ep(ym):
 
 # Shorts(縦長・1分ほど)。長尺の回をもとに、短くまとめたもの。定期投稿には入れず、手で非公開で上げる
 SHORTS = {
-    "short-overview-1923-2024": {"base": "overview-1923-2024", "sec_per_year": 0.25, "max_pauses": 3},
+    "short-overview-1923-2024": {"base": "overview-1923-2024", "sec_per_year": 0.25, "max_pauses": 3,
+                                 "short_thumb": "日本の地震<br><span>およそ100年</span><br>を1分で"},
 }
 
 
