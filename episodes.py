@@ -3,7 +3,7 @@
 kind:
   overview … 1923〜2024年の M6以上(サンプルとして作ったもの)
   decade   … 10年ごと(1920年代〜2020年代)の M5以上。2020年代はデータのある年まで
-  aftershock … 名前の付いた地震1つについて、本震の7日前〜90日後に震源の近くで起きた地震(aftershock.py が data/aftershock/ を作る)
+  aftershock … 名前の付いた地震1つについて、本震の10日前〜90日後(前後100日)に震源の近くで起きた地震(aftershock.py が data/aftershock/ を作る)
   pref     … 都道府県ごと。その都道府県を真ん中にした地図の範囲で、1923〜2024年に起きた M5以上
   year     … 1年ごと。日本とその周りの M5以上。気象庁の表で名前の付いた地震のある年と、2025年からの新しい年(毎年1本)
   short    … Shorts(縦長)。長尺の回1本につき1本、その回(base)を短くまとめたもの。定期投稿には入れない(short_for)
@@ -75,15 +75,15 @@ def short_name(nm):
 
 def aftershock(s):
     t0 = dt.datetime.fromisoformat(s["main"]["t"])
-    a, b = t0 - dt.timedelta(days=7), t0 + dt.timedelta(days=90)
+    a, b = t0 - dt.timedelta(days=10), t0 + dt.timedelta(days=90)
     nm = short_name(s["name"])
     return {"id": s["id"], "kind": "aftershock", "name": s["name"], "reading": s["reading"], "main": s["main"],
             "series": s.get("series", False),
             "box": s["box"], "view": s["box"], "min_m": s["min_m"], "big_m": max(s["min_m"] + 2, s["main"]["m"] - 1.5),
-            "before": 7, "after": 90, "bins": "day", "max_pauses": 6, "count": s["count"],
+            "before": 10, "after": 90, "bins": "day", "max_pauses": 6, "count": s["count"],
             "title_main": f"{nm}（{t0.year}年）", "short": nm,
             "thumb": (f"<span style=\"font-size:{92 if len(nm) <= 7 else 74}px\">{nm}</span>"
-                      f"<br>前後97日の地震"),
+                      f"<br>前後100日の地震"),
             "label": f"{a.year}年{a.month}月{a.day}日〜" + (f"{b.year}年" if b.year != a.year else "") + f"{b.month}月{b.day}日"}
 
 

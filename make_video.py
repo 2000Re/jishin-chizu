@@ -688,7 +688,7 @@ def meta_aftershock(ep, eq, pauses, chapters):
     y, mo, d = map(int, mn["t"][:10].split("-"))
     sh = SH.get(mn["shindo"], "")
     bx = ep["box"]
-    title = f"{ep['short']}（{y}年）｜本震の前後97日間 M{mm}以上 {n:,}回の地震を地図で【気象庁データ】"
+    title = f"{ep['short']}（{y}年）｜本震の前後100日間 M{mm}以上 {n:,}回の地震を地図で【気象庁データ】"
     lines = [
         f"{ep['name']}{'の本震' if ep.get('series') else ''}は、{y}年{mo}月{d}日 {mn['t'][11:16]}に起きた、マグニチュード{mn['m']:.1f}"
         + (f"・最大震度{sh}" if sh else "") + "の地震です。",
