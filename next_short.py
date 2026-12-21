@@ -1,4 +1,4 @@
-"""次に上げる Shorts を選ぶ(週2本、short.yml から火・金に)。
+"""次に上げる Shorts を選ぶ(週1本、short.yml から火曜に)。
 
 Shorts は関連動画を API で付けられないので、非公開で上げ、ユーザーが YouTube Studio で関連動画を付けて公開にする。
 - 関連動画にする長尺(related)が公開済みの Shorts だけ。

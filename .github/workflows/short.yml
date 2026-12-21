@@ -5,7 +5,7 @@ name: short
 # 時刻は UTC(3:17 UTC = 12:17 JST)。数時間遅れてもかまわないので GitHub の schedule で動かす
 on:
   schedule:
-    - cron: "17 3 * * 2,5"
+    - cron: "17 3 * * 2"
   workflow_dispatch:
 
 permissions:
