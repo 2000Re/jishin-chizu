@@ -138,6 +138,12 @@ def say_short(e, how="year"):
     time: 時刻・名前・マグニチュード・最大震度。month: 毎月の回と同じ(日付・マグニチュード・震央地名)。"""
     if how == "month":
         return say_pause(e, "month")
+    if how == "date":  # 1年の回: 日付と名前(名前のない地震はマグニチュード)
+        mo, d = int(e["t"][5:7]), int(e["t"][8:10])
+        s = f"{mo}月{DAY.get(d, f'{d}にち')}。"
+        if e.get("jname"):
+            return s + (e["nread"].split("、")[-1] if "（" in e["jname"] else e["nread"]) + "。"
+        return s + f"マグニチュード{e['m']:.1f}。"
     if how == "time":
         hh, mi = int(e["t"][11:13]), int(e["t"][14:16])
         s = f"{hh}時{mi}分。"
@@ -252,7 +258,7 @@ def build(ep, out, with_voice=True):
         for d in sorted(slow):
             if d > d0:
                 segs.append((d0, d, ep["sec_per_day"]))
-            segs.append((d, d + 1, 4.0))
+            segs.append((d, d + 1, ep.get("slow_day", 4.0)))
             d0 = d + 1
         if d0 < ndays:
             segs.append((d0, ndays, ep["sec_per_day"]))
@@ -520,8 +526,8 @@ def meta_short(ep, eq, pauses):
     mm = f"{cfg['min_m']:g}"
     n = sum(1 for e in eq if e["y"] >= 0) if cfg["kind"] == "aftershock" else len(eq)
     box = ""
-    if cfg.get("box"):
-        bx = cfg["box"]
+    if cfg.get("box") or cfg.get("view"):
+        bx = cfg.get("box") or cfg["view"]
         box = f"北緯{bx[2]:.1f}〜{bx[3]:.1f}度・東経{bx[0]:.1f}〜{bx[1]:.1f}度"
     fmt = lambda t: t.format(n=f"{n:,}", mm=mm, label=cfg["label"], box=box)
     hist = json.loads((ROOT / "upload_history.json").read_text())
