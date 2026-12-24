@@ -327,7 +327,35 @@ def short_for(e):
     raise SystemExit(f"この回の Shorts の形はありません: {e['id']}")
 
 
+def day_ep(day):
+    """1日の地震(Shorts の見本用。長尺としては出さない)。day は "YYYY-MM-DD"。"""
+    y, m, d = map(int, day.split("-"))
+    return {"id": f"day-{day}", "kind": "day", "day": day, "start": y, "end": y, "min_m": 3.0, "big_m": 4.5,
+            "bins": "day", "sec_per_day": 36.0, "max_pauses": 3,
+            "title_main": f"{y}年{m}月{d}日の日本の地震", "thumb": "", "label": f"{y}年{m}月{d}日"}
+
+
+def day_short(day):
+    y, m, d = map(int, day.split("-"))
+    nm = f"{y}年{m}月{d}日の日本の地震"
+    return {
+        "base": f"day-{day}", "related": "", "max_pauses": 3, "say": "day", "mode": "clock",
+        "intro": f"{y}年{m}月{d}日の、日本の地震。", "outro": "マグニチュード{mm}以上は、{n}回でした。",
+        "head": nm + "<small>M{mm}以上・気象庁の震源リスト（速報値）</small>",
+        "title_html": f"<h1>{y}年<br>{m}月{d}日の<br>日本の地震</h1>" + "<p>M{mm}以上・気象庁の震源リスト</p>",
+        "end_html": f"<h1>{m}月{d}日は<br>" + "{n}回</h1><p>M{mm}以上（速報値）</p>",
+        "thumb": f"<span>{m}月{d}日</span>の<br>日本の地震", "thumb_sub": "M{mm}以上 {n}回",
+        "thumb_s": f"{y}年・気象庁の震源リスト（速報値）を地図に",
+        "title": nm + "｜M{mm}以上 {n}回を地図で【気象庁データ】 #shorts",
+        "summary": "{label}に日本とその周りで起きたマグニチュード{mm}以上の地震 {n}回を、気象庁の「震源リスト」から地図に描きました。"
+                   "速報の値なので、あとで変わることがあります。"}
+
+
 def short_ep(sid):
+    if sid.startswith("short-day-"):
+        s = day_short(sid[10:])
+        return {"id": sid, "kind": "short", "base": s["base"], "related": s["related"],
+                "override": {k: v for k, v in s.items() if k not in ("base", "related")}}
     base = sid[6:]
     s = SHORTS[sid] if sid in SHORTS else short_for(get(base))
     s = {"base": base, "related": base, **s}
@@ -338,6 +366,8 @@ def short_ep(sid):
 def get(ep_id):
     if ep_id.startswith("short-"):
         return short_ep(ep_id)
+    if re.fullmatch(r"day-\d{4}-\d{2}-\d{2}", ep_id):
+        return day_ep(ep_id[4:])
     if re.fullmatch(r"month-\d{4}-\d{2}", ep_id):
         return month_ep(ep_id[6:])
     for e in all_episodes():

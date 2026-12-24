@@ -62,6 +62,10 @@ function dayLabel(y){
     $("year").textContent=`${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;$("sub").style.display="block";
     const m=Math.floor(y*1440);
     $("sub").textContent=`${d.getUTCMonth()+1}月${d.getUTCDate()}日　`+(m<0?"本震の前":`本震から${Math.floor(m/60)}時間${m%60}分`);return;}
+  // 1日の回(Shorts): 大きく時刻、下に日付
+  if(D.text.mode==="clock"){const d=new Date(D.text.main_ms+Math.min(y,1-1e-6)*86400000),p=v=>String(v).padStart(2,"0");
+    $("year").textContent=`${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;$("sub").style.display="block";
+    $("sub").textContent=`${d.getUTCFullYear()}年${d.getUTCMonth()+1}月${d.getUTCDate()}日`;return;}
   y=Math.min(y,D.text.after-1e-6);
   const d=new Date(D.text.main_ms+y*86400000),M=d.getUTCMonth()+1,Dd=d.getUTCDate();
   const lab=`${M}月${Dd}日`;$("year").textContent=lab;
@@ -77,7 +81,7 @@ function render(t){
   $("title").style.opacity=t<D.intro-0.6?1:clamp((D.intro-t)/0.6);
   const end=D.knots[D.knots.length-1][0];
   if(t>end+1){$("title").style.opacity=clamp((t-end-1)/0.8);$("title").innerHTML=D.text.outro_html;}
-  if(D.text.mode==="days"||D.text.mode==="year"||D.text.mode==="hours"){dayLabel(yearAt(t));}else{
+  if(D.text.mode==="days"||D.text.mode==="year"||D.text.mode==="hours"||D.text.mode==="clock"){dayLabel(yearAt(t));}else{
   const y=Math.min(yearAt(t),D.end+0.9999);
   $("year").textContent=Math.floor(y)+"年"+(D.text.month?" "+(Math.floor((y%1)*12)+1)+"月":"");}
   let n=0;const recent=[];
