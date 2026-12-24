@@ -95,18 +95,6 @@ def fetch(ym):
     return json.loads(p.read_text())
 
 
-def fetch_day(day):
-    """1日分(day は "YYYY-MM-DD")。ページは cache/daily/ に保存して使い回す。"""
-    CACHE.mkdir(parents=True, exist_ok=True)
-    f = CACHE / (day.replace("-", "") + ".html")
-    if not f.exists():
-        time.sleep(2)
-        f.write_text(get(BASE + f.name))
-    if "<pre>" not in f.read_text():
-        raise SystemExit(f"{f.name} に震源のリストがありません")
-    return sorted(parse(f.read_text()), key=lambda e: e["t"])
-
-
 if __name__ == "__main__":
     if sys.argv[1:] == ["--latest"]:
         from datetime import datetime, timedelta, timezone
